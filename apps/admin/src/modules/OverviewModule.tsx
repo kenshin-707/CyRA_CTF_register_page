@@ -1,0 +1,151 @@
+import { Link } from 'react-router-dom';
+import {
+  AlertCircle,
+  CheckCircle2,
+  CreditCard,
+  KeyRound,
+  Mail,
+  Users,
+  XCircle,
+} from 'lucide-react';
+import type { CredentialStatusRecord, TeamRecord } from '../../../../shared/types';
+import { StatusBadge } from '../components/StatusBadge';
+
+export function OverviewModule({
+  teams,
+  credentials,
+}: {
+  teams: TeamRecord[];
+  credentials: CredentialStatusRecord[];
+}) {
+  const totalTeams = teams.length;
+  const totalParticipants = teams.reduce((s, t) => s + t.team_size, 0);
+  const internalTeams = teams.filter((t) => t.team_category === 'internal').length;
+  const externalTeams = teams.filter((t) => t.team_category === 'external').length;
+  const pendingPayments = teams.filter((t) => t.payment_status === 'pending_verification').length;
+  const approvedRegs = teams.filter((t) => t.registration_status === 'approved').length;
+  const rejectedRegs = teams.filter((t) => t.registration_status === 'rejected').length;
+  const credsGenerated = credentials.filter((c) => c.credential_status === 'credentials_generated').length;
+  const emailsSent = credentials.filter((c) => c.email_delivery_status === 'email_sent').length;
+  const emailsFailed = credentials.filter((c) => c.email_delivery_status === 'email_failed').length;
+  const provisioned = credentials.filter(
+    (c) => c.platform_provisioning_status === 'platform_account_provisioned'
+  ).length;
+  const verifiedRevenue = teams
+    .filter((t) => t.payment_status === 'approved')
+    .reduce((s, t) => s + t.expected_amount_inr, 0);
+
+  const cards = [
+    { label: 'Total Teams', value: totalTeams, icon: Users },
+    { label: 'Total Participants', value: totalParticipants, icon: Users },
+    { label: 'Internal / External', value: `${internalTeams} / ${externalTeams}`, icon: Users },
+    { label: 'Pending Payments', value: pendingPayments, icon: CreditCard, highlight: pendingPayments > 0 },
+    { label: 'Approved Registrations', value: approvedRegs, icon: CheckCircle2 },
+    { label: 'Rejected Registrations', value: rejectedRegs, icon: XCircle },
+    { label: 'Verified Fees Collected', value: `₹${verifiedRevenue}`, icon: CreditCard },
+    { label: 'Credentials Generated', value: credsGenerated, icon: KeyRound },
+    { label: 'Emails Sent / Failed', value: `${emailsSent} / ${emailsFailed}`, icon: Mail, highlight: emailsFailed > 0 },
+    { label: 'Platform Provisioned', value: `${provisioned} / ${credsGenerated}`, icon: CheckCircle2 },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h2 className="font-orbitron text-xl font-bold text-white">Dashboard Overview</h2>
+        <p className="text-xs text-[#BCAEFF]">
+          Live operational summary across registrations, payment verifications, credentials, and Resend delivery.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-5">
+        {cards.map((c) => {
+          const Icon = c.icon;
+          return (
+            <div
+              key={c.label}
+              className={`admin-panel rounded-xl p-4 ${
+                c.highlight ? 'border-[#FF9FCA]/60' : ''
+              }`}
+            >
+              <div className="flex items-center justify-between text-[#BCAEFF]">
+                <span className="text-[11px] font-semibold uppercase tracking-wider">{c.label}</span>
+                <Icon className="h-4 w-4 text-[#FF9FCA]" />
+              </div>
+              <div className="mt-2 font-orbitron text-2xl font-bold text-white">{c.value}</div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Operational Action Queue */}
+      <div className="grid gap-4 md:grid-cols-2">
+        <div className="admin-panel rounded-2xl p-5">
+          <div className="flex items-center justify-between">
+            <h3 className="font-orbitron text-sm font-bold text-white">Recent Registrations</h3>
+            <Link to="/registrations" className="text-xs font-semibold text-[#FF9FCA] hover:underline">
+              View All →
+            </Link>
+          </div>
+          <div className="mt-4 space-y-2.5 text-xs">
+            {teams.slice(0, 6).map((t) => (
+              <div
+                key={t.id}
+                className="flex items-center justify-between rounded-xl border border-[#8B75FF]/15 bg-[#090814]/70 px-3.5 py-2.5"
+              >
+                <div>
+                  <div className="font-semibold text-white">
+                    {t.team_name}{' '}
+                    <span className="font-mono text-[11px] text-[#FF9FCA]">({t.registration_reference})</span>
+                  </div>
+                  <div className="text-[#BCAEFF]">
+                    {t.team_category.toUpperCase()} · {t.team_size} member(s) · ₹{t.expected_amount_inr}
+                  </div>
+                </div>
+                <StatusBadge status={t.registration_status} />
+              </div>
+            ))}
+            {teams.length === 0 && (
+              <div className="py-6 text-center text-[#BCAEFF]/70">No registrations recorded yet.</div>
+            )}
+          </div>
+        </div>
+
+        <div className="admin-panel rounded-2xl p-5">
+          <h3 className="font-orbitron text-sm font-bold text-white">Pending Operational Actions</h3>
+          <div className="mt-4 space-y-3 text-xs">
+            <Link
+              to="/payments"
+              className="flex items-center justify-between rounded-xl border border-[#8B75FF]/20 bg-[#090814]/70 p-3.5 hover:border-[#FF9FCA]/50"
+            >
+              <span className="flex items-center gap-2.5">
+                <AlertCircle className="h-4 w-4 text-amber-300" />
+                <span>Payments awaiting verification</span>
+              </span>
+              <span className="font-orbitron font-bold text-white">{pendingPayments}</span>
+            </Link>
+            <Link
+              to="/credentials"
+              className="flex items-center justify-between rounded-xl border border-[#8B75FF]/20 bg-[#090814]/70 p-3.5 hover:border-[#FF9FCA]/50"
+            >
+              <span className="flex items-center gap-2.5">
+                <KeyRound className="h-4 w-4 text-[#8B75FF]" />
+                <span>Credentials pending CTF platform provisioning</span>
+              </span>
+              <span className="font-orbitron font-bold text-white">{credsGenerated - provisioned}</span>
+            </Link>
+            <Link
+              to="/email-delivery"
+              className="flex items-center justify-between rounded-xl border border-[#8B75FF]/20 bg-[#090814]/70 p-3.5 hover:border-[#FF9FCA]/50"
+            >
+              <span className="flex items-center gap-2.5">
+                <Mail className="h-4 w-4 text-rose-300" />
+                <span>Failed Resend email deliveries</span>
+              </span>
+              <span className="font-orbitron font-bold text-white">{emailsFailed}</span>
+            </Link>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
