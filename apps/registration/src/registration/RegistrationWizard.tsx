@@ -77,6 +77,7 @@ export function RegistrationWizard({ config }: RegistrationWizardProps) {
   const [errors, setErrors] = useState<string[]>([]);
   const [checking, setChecking] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [uploadStatusText, setUploadStatusText] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<RegistrationConfirmation | null>(null);
 
   const calculatedTotal = useMemo(() => calculateRegistrationFee(teamSize), [teamSize]);
@@ -217,12 +218,13 @@ export function RegistrationWizard({ config }: RegistrationWizardProps) {
 
     if (!isSupabaseConfigured) {
       setErrors([
-        'Supabase environment variables (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY) are not configured yet.',
+        'Supabase environment variables (VITE_SUPABASE_*) are not configured yet.',
       ]);
       return;
     }
 
     setSubmitting(true);
+    setUploadStatusText('Validating registration availability...');
     try {
       const avail = await checkRegistrationAvailability({
         teamName: teamName.trim(),
@@ -243,6 +245,7 @@ export function RegistrationWizard({ config }: RegistrationWizardProps) {
       if (conflictErrors.length > 0) {
         setErrors(conflictErrors);
         setSubmitting(false);
+        setUploadStatusText(null);
         return;
       }
 
@@ -253,6 +256,7 @@ export function RegistrationWizard({ config }: RegistrationWizardProps) {
         participants,
         transactionId,
         paymentScreenshot: paymentScreenshot!,
+        onProgress: (msg) => setUploadStatusText(msg),
       });
 
       setConfirmation(result);
@@ -260,6 +264,7 @@ export function RegistrationWizard({ config }: RegistrationWizardProps) {
       setErrors([err instanceof Error ? err.message : 'Registration submission failed']);
     } finally {
       setSubmitting(false);
+      setUploadStatusText(null);
     }
   };
 
@@ -317,7 +322,9 @@ export function RegistrationWizard({ config }: RegistrationWizardProps) {
             <dd className="text-xs font-medium text-slate-700 dark:text-[#B8B4C8]">
               {confirmation.acknowledgement_sent
                 ? `Sent to ${confirmation.leader_email}`
-                : 'Queued for delivery'}
+                : confirmation.acknowledgement_queued
+                  ? `Queued for ${confirmation.leader_email} (90/day batch)`
+                  : 'Queued for delivery'}
             </dd>
           </div>
         </dl>
@@ -351,7 +358,7 @@ export function RegistrationWizard({ config }: RegistrationWizardProps) {
         <div className="flex items-start gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-200">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} />
           <span>
-            Database environment variables are not configured. You can preview all four steps, while live submission requires a connected Supabase project.
+            Supabase environment variables are not configured. You can preview all four steps, while live submission requires Supabase and Google Drive configuration on the backend.
           </span>
         </div>
       )}
@@ -772,12 +779,12 @@ export function RegistrationWizard({ config }: RegistrationWizardProps) {
                         strokeWidth={1.5}
                       />
                       <span className="truncate">
-                        {paymentScreenshot ? paymentScreenshot.name : 'JPG, PNG or PDF (max 5 MB)'}
+                        {paymentScreenshot ? paymentScreenshot.name : 'JPG, PNG, WebP or PDF (max 3.5 MB)'}
                       </span>
                     </span>
                     <input
                       type="file"
-                      accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
+                      accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"
                       className="sr-only"
                       onChange={(e) => setPaymentScreenshot(e.target.files?.[0] ?? null)}
                     />
@@ -879,7 +886,7 @@ export function RegistrationWizard({ config }: RegistrationWizardProps) {
               ) : (
                 <ShieldCheck className="h-4 w-4" strokeWidth={1.5} />
               )}
-              {submitting ? 'Submitting...' : 'Submit registration'}
+              {submitting ? uploadStatusText || 'Submitting...' : 'Submit registration'}
             </button>
           )}
         </div>

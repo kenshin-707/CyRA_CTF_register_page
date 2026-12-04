@@ -1,35 +1,24 @@
-# Supabase Setup Guide — CyRA CTF 1.0
+# Supabase, Google Apps Script & Single Vercel Deployment Guide
 
-## 1. Create Supabase Project
+## 1. Create Supabase Project & Run Migrations
 
-1. Sign in to [Supabase](https://supabase.com) and create a project for **CyRA CTF 1.0**.
-2. Note your credentials from **Project Settings → API**:
-   - `Project URL` → `VITE_SUPABASE_URL` (both frontends) & `SUPABASE_URL` (backend)
-   - `anon public` key → `VITE_SUPABASE_ANON_KEY` (both frontends) & `SUPABASE_ANON_KEY` (backend)
-   - `service_role secret` key → `SUPABASE_SERVICE_ROLE_KEY` (**`/services/credential-service` ONLY — never expose to `/apps/registration` or `/apps/admin`**)
-
-## 2. Run Database Migrations & Seed
-
-Execute the SQL files in order using the Supabase SQL Editor or `psql`:
+1. Create a project in [Supabase](https://supabase.com) and collect:
+   - `Project URL` → `VITE_SUPABASE_URL` & `SUPABASE_URL`
+   - `anon public` key → `VITE_SUPABASE_ANON_KEY` & `SUPABASE_ANON_KEY`
+   - `service_role` key → `SUPABASE_SERVICE_ROLE_KEY` (**Vercel backend environment only — NEVER add `VITE_*`**)
+2. Run all SQL migrations and seed in order in the Supabase SQL Editor (or `psql`):
 
 ```bash
 psql "$DATABASE_URL" -f supabase/migrations/0001_initial_schema.sql
 psql "$DATABASE_URL" -f supabase/migrations/0002_rls_and_functions.sql
 psql "$DATABASE_URL" -f supabase/migrations/0003_storage_buckets.sql
 psql "$DATABASE_URL" -f supabase/migrations/0004_remove_scoreboard.sql
+psql "$DATABASE_URL" -f supabase/migrations/0005_email_queue.sql
+psql "$DATABASE_URL" -f supabase/migrations/0006_google_drive_documents.sql
 psql "$DATABASE_URL" -f supabase/seed/0001_event_config.sql
 ```
 
-### Security Highlights
-- **Server-side fee enforcement**: `register_team()` computes `team_size * 250` on the database server, and `trg_enforce_payment_amount` rejects any mismatched payment insert/update.
-- **Row Level Security**: Enabled on all tables. Public users can read `event_config` and submit teams only through `register_team()`. Only verified active admins in `admin_users` can query registrations, participants, payments, and audit logs.
-- **Column-level protection**: `SELECT (encrypted_password)` on `ctf_credentials` is explicitly revoked from `anon` and `authenticated` roles so browser clients can never read encrypted passwords.
-- **Private Storage Buckets**: `college-ids` (5 MB, JPG/PNG/WebP) and `payment-screenshots` (5 MB, JPG/PNG/PDF) are created with `public = false`. Only verified active admins can read files via short-lived signed URLs.
-
-## 3. Create the Initial Administrator User
-
-1. In Supabase Dashboard → **Authentication → Users**, click **Add user** and create your admin account (e.g. `admin@sreesakthi.edu.in`).
-2. Copy the user's UUID (`id`) and run in the SQL Editor:
+3. Create your administrator user in **Supabase Dashboard → Authentication → Users**, copy its UUID, and register it in `public.admin_users`:
 
 ```sql
 INSERT INTO public.admin_users (id, email, full_name, role, is_active)
@@ -42,4 +31,24 @@ VALUES (
 );
 ```
 
-3. Log in on the independent Admin Portal (`/apps/admin`) using that email and password.
+---
+
+## 2. Deploy Google Apps Script Bridge (No GCP Project Required)
+
+Follow [`google-apps-script/README.md`](../google-apps-script/README.md) to:
+1. Create a Web App project at `https://script.google.com/` with the `.gs` files and `appsscript.json`.
+2. Store `GOOGLE_DRIVE_ROOT_FOLDER_ID` and `APPS_SCRIPT_SHARED_SECRET` in Apps Script **Script Properties**.
+3. Deploy the Web App and copy `APPS_SCRIPT_WEB_APP_URL`.
+
+---
+
+## 3. Deploy as ONE Vercel Project
+
+1. Connect this GitHub repository to a single Vercel project (root directory `.`).
+2. Add all variables from `.env.example` in **Vercel → Project Settings → Environment Variables**, including:
+   - `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`
+   - `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
+   - `APPS_SCRIPT_WEB_APP_URL`, `APPS_SCRIPT_SHARED_SECRET`, `GOOGLE_DRIVE_ROOT_FOLDER_ID`
+   - `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_DAILY_LIMIT=90`, `CREDENTIAL_ENCRYPTION_KEY`
+3. Deploy — [vercel.json](../vercel.json) builds `apps/registration/dist` and serves `/`, `/register`, `/k3nsh1n/*`, and `/api/*` from the same domain.
+4. Verify `GET https://your-domain.vercel.app/api/health` returns `"database": "supabase"` and `"storage": "google_apps_script_drive"`.

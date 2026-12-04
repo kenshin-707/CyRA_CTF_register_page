@@ -1,0 +1,36 @@
+{
+  "version": 2,
+  "installCommand": "npm install && npm --prefix apps/registration install && npm --prefix services/credential-service install",
+  "buildCommand": "npm --prefix apps/registration run build",
+  "outputDirectory": "apps/registration/dist",
+  "headers": [
+    {
+      "source": "/k3nsh1n",
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
+      ]
+    },
+    {
+      "source": "/k3nsh1n/(.*)",
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
+      ]
+    },
+    {
+      "source": "/api/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-store" }
+      ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/index?__apiPath=$1"
+    },
+    {
+      "source": "/((?!api/).*)",
+      "destination": "/index.html"
+    }
+  ]
+}

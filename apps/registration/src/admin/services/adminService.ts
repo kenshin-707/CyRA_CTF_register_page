@@ -1,0 +1,615 @@
+import ExcelJS from 'exceljs';
+import type {
+  AdminAuditLogRecord,
+  AdminUserRecord,
+  CredentialExportAuditLog,
+  CredentialStatusRecord,
+  DocumentVerificationStatus,
+  EmailQueueSummary,
+  EventConfig,
+  InternalAwardRecord,
+  PaymentStatus,
+  PlatformProvisioningStatus,
+  RegistrationDocumentRecord,
+  RegistrationHistoryRecord,
+  RegistrationStatus,
+  TeamCategory,
+  TeamRecord,
+} from '../../lib/types';
+import { apiUrl, getSupabaseClient } from '../../lib/supabase';
+
+export async function signInAdmin(email: string, password: string): Promise<AdminUserRecord> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error || !data.user) {
+    throw new Error(error?.message || 'Invalid administrator credentials');
+  }
+
+  const adminProfile = await getCurrentAdminProfile();
+  if (!adminProfile) {
+    await supabase.auth.signOut();
+    throw new Error('Access denied: this account does not have an active administrator role.');
+  }
+  return adminProfile;
+}
+
+export async function signOutAdmin(): Promise<void> {
+  const supabase = getSupabaseClient();
+  await supabase.auth.signOut();
+}
+
+export async function getCurrentAdminProfile(): Promise<AdminUserRecord | null> {
+  const supabase = getSupabaseClient();
+  const { data: userRes } = await supabase.auth.getUser();
+  if (!userRes.user) return null;
+
+  const { data, error } = await supabase
+    .from('admin_users')
+    .select('id, email, full_name, role, is_active, created_at')
+    .eq('id', userRes.user.id)
+    .eq('is_active', true)
+    .maybeSingle();
+
+  if (error || !data) return null;
+  return data as AdminUserRecord;
+}
+
+export async function getAccessToken(): Promise<string> {
+  const supabase = getSupabaseClient();
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error('Administrator session expired. Please sign in again.');
+  return token;
+}
+
+export async function fetchAllTeamsWithDetails(): Promise<TeamRecord[]> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase
+    .from('teams')
+    .select(
+      `
+      *,
+      participants (*),
+      payments (*),
+      registration_documents (*)
+    `
+    )
+    .order('created_at', { ascending: false });
+
+  if (error) throw new Error(`Failed to fetch teams: ${error.message}`);
+  return (data ?? []) as TeamRecord[];
+}
+
+export async function fetchRegistrationHistory(teamId: string): Promise<RegistrationHistoryRecord[]> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase
+    .from('registration_history')
+    .select('*')
+    .eq('team_id', teamId)
+    .order('created_at', { ascending: false });
+
+  if (error) throw new Error(`Failed to fetch history: ${error.message}`);
+  return (data ?? []) as RegistrationHistoryRecord[];
+}
+
+export async function fetchAllDocuments(filters?: {
+  teamId?: string;
+  documentType?: string;
+  verificationStatus?: string;
+}): Promise<RegistrationDocumentRecord[]> {
+  const token = await getAccessToken();
+  const qs = new URLSearchParams();
+  if (filters?.teamId) qs.set('teamId', filters.teamId);
+  if (filters?.documentType) qs.set('documentType', filters.documentType);
+  if (filters?.verificationStatus) qs.set('verificationStatus', filters.verificationStatus);
+
+  const queryStr = qs.toString();
+  const res = await fetch(apiUrl(`/api/admin/documents${queryStr ? `?${queryStr}` : ''}`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const data = (await res.json()) as { documents?: RegistrationDocumentRecord[]; error?: string };
+  if (!res.ok) throw new Error(data.error || 'Failed to load documents');
+  return data.documents ?? [];
+}
+
+/**
+ * Retrieves a private Google Drive file securely through the authenticated backend
+ * and returns a short-lived local Blob URL (never exposes Drive URLs or credentials).
+ */
+export async function fetchProtectedDocumentBlob(
+  documentId: string,
+  download = false
+): Promise<{ objectUrl: string; mimeType: string; fileName: string }> {
+  const token = await getAccessToken();
+  const res = await fetch(
+    apiUrl(`/api/admin/documents/${documentId}/content${download ? '?download=1' : ''}`),
+    {
+      headers: { Authorization: `Bearer ${token}` },
+    }
+  );
+  if (!res.ok) {
+    const err = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(err.error || `Failed to retrieve document (${res.status})`);
+  }
+
+  const blob = await res.blob();
+  const disposition = res.headers.get('Content-Disposition') || '';
+  const match = disposition.match(/filename="([^"]+)"/i);
+  const fileName = match?.[1] ?? `document-${documentId}`;
+
+  return {
+    objectUrl: URL.createObjectURL(blob),
+    mimeType: blob.type || 'application/octet-stream',
+    fileName,
+  };
+}
+
+export async function downloadProtectedDocument(documentId: string): Promise<void> {
+  const { objectUrl, fileName } = await fetchProtectedDocumentBlob(documentId, true);
+  try {
+    const a = document.createElement('a');
+    a.href = objectUrl;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  }
+}
+
+export async function verifyDocument(params: {
+  documentId: string;
+  status: DocumentVerificationStatus;
+  notes?: string;
+}): Promise<void> {
+  const token = await getAccessToken();
+  const res = await fetch(apiUrl(`/api/admin/documents/${params.documentId}/verify`), {
+    method: 'PATCH',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      status: params.status,
+      notes: params.notes,
+    }),
+  });
+  const data = (await res.json()) as { error?: string };
+  if (!res.ok) throw new Error(data.error || 'Failed to update document verification status');
+}
+
+export async function replaceDocument(params: {
+  documentId: string;
+  file: File;
+  reason: string;
+}): Promise<RegistrationDocumentRecord> {
+  const token = await getAccessToken();
+  const formData = new FormData();
+  formData.append('reason', params.reason);
+  formData.append('file', params.file, params.file.name);
+
+  const res = await fetch(apiUrl(`/api/admin/documents/${params.documentId}/replace`), {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+    body: formData,
+  });
+  const data = (await res.json()) as { document?: RegistrationDocumentRecord; error?: string };
+  if (!res.ok || !data.document) {
+    throw new Error(data.error || 'Failed to replace document');
+  }
+  return data.document;
+}
+
+export async function reviewTeamPaymentAndRegistration(params: {
+  teamId: string;
+  paymentStatus: PaymentStatus;
+  registrationStatus: RegistrationStatus;
+  notes?: string;
+}): Promise<void> {
+  const token = await getAccessToken();
+  const res = await fetch(apiUrl(`/api/admin/teams/${params.teamId}/review`), {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      paymentStatus: params.paymentStatus,
+      registrationStatus: params.registrationStatus,
+      notes: params.notes,
+    }),
+  });
+
+  const data = (await res.json()) as { error?: string };
+  if (!res.ok) throw new Error(data.error || 'Failed to review team registration');
+}
+
+export async function fetchInternalAwards(): Promise<InternalAwardRecord[]> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase
+    .from('internal_awards')
+    .select('*')
+    .order('rank_position', { ascending: true });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as InternalAwardRecord[];
+}
+
+export async function createInternalAward(input: {
+  award_title: string;
+  award_description?: string;
+  rank_position?: number | null;
+  prize_details?: string;
+  team_id?: string | null;
+}): Promise<void> {
+  const supabase = getSupabaseClient();
+  const { error } = await supabase.from('internal_awards').insert({
+    award_title: input.award_title,
+    award_description: input.award_description || null,
+    rank_position: input.rank_position ?? null,
+    prize_details: input.prize_details || null,
+    team_id: input.team_id || null,
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function fetchEventConfig(): Promise<EventConfig | null> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase.from('event_config').select('*').limit(1).maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data as EventConfig) ?? null;
+}
+
+export async function updateEventConfig(id: string, patch: Partial<EventConfig>): Promise<EventConfig> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase
+    .from('event_config')
+    .update(patch)
+    .eq('id', id)
+    .select('*')
+    .single();
+  if (error) throw new Error(error.message);
+  return data as EventConfig;
+}
+
+export async function fetchCredentialStatuses(
+  category?: TeamCategory
+): Promise<CredentialStatusRecord[]> {
+  const token = await getAccessToken();
+  const qs = category ? `?category=${encodeURIComponent(category)}` : '';
+  const res = await fetch(apiUrl(`/api/credentials/statuses${qs}`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const data = (await res.json()) as { credentials?: CredentialStatusRecord[]; error?: string };
+  if (!res.ok) throw new Error(data.error || 'Failed to load credential statuses');
+  return data.credentials ?? [];
+}
+
+export async function triggerGenerateCredentials(teamId?: string): Promise<{
+  generatedCount: number;
+  skippedCount: number;
+}> {
+  const token = await getAccessToken();
+  const res = await fetch(apiUrl('/api/credentials/generate'), {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(teamId ? { teamId } : {}),
+  });
+  const data = (await res.json()) as {
+    generatedCount: number;
+    skippedCount: number;
+    error?: string;
+  };
+  if (!res.ok) throw new Error(data.error || 'Credential generation failed');
+  return data;
+}
+
+export async function triggerSendCredentialEmails(
+  mode: 'pending_only' | 'retry_failed' | 'all_unsent' = 'all_unsent',
+  teamId?: string
+): Promise<{ sentCount: number; failedCount: number; skippedAlreadySentCount: number }> {
+  const token = await getAccessToken();
+  const res = await fetch(apiUrl('/api/credentials/send-emails'), {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ mode, ...(teamId ? { teamId } : {}) }),
+  });
+  const data = (await res.json()) as {
+    sentCount: number;
+    failedCount: number;
+    skippedAlreadySentCount: number;
+    error?: string;
+  };
+  if (!res.ok) throw new Error(data.error || 'Failed to dispatch credential emails');
+  return data;
+}
+
+export async function toggleCredentialProvisioning(
+  credentialIds: string[],
+  status: PlatformProvisioningStatus
+): Promise<{ updatedCount: number }> {
+  const token = await getAccessToken();
+  const res = await fetch(apiUrl('/api/credentials/provisioning'), {
+    method: 'PATCH',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ credentialIds, status }),
+  });
+  const data = (await res.json()) as { updatedCount: number; error?: string };
+  if (!res.ok) throw new Error(data.error || 'Failed to update provisioning status');
+  return data;
+}
+
+export async function downloadAuthorizedCredentialsCsv(params: {
+  reason: string;
+  adminPassword: string;
+  category?: TeamCategory;
+}): Promise<void> {
+  const token = await getAccessToken();
+  const res = await fetch(apiUrl('/api/credentials/export-csv'), {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      confirmExport: true,
+      reason: params.reason,
+      adminPassword: params.adminPassword,
+      ...(params.category ? { category: params.category } : {}),
+    }),
+  });
+
+  if (!res.ok) {
+    const errBody = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(errBody.error || `Export failed with status ${res.status}`);
+  }
+
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `cyra-ctf-1.0-credentials-${params.category ?? 'all'}-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+export async function fetchExportAuditLogs(): Promise<CredentialExportAuditLog[]> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase
+    .from('credential_export_audit_logs')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(50);
+
+  if (error) throw new Error(error.message);
+  return (data ?? []) as CredentialExportAuditLog[];
+}
+
+export async function fetchAdminAuditLogs(): Promise<AdminAuditLogRecord[]> {
+  const token = await getAccessToken();
+  const res = await fetch(apiUrl('/api/admin/audit-logs'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const data = (await res.json()) as { logs?: AdminAuditLogRecord[]; error?: string };
+  if (!res.ok) throw new Error(data.error || 'Failed to fetch admin audit logs');
+  return data.logs ?? [];
+}
+
+export async function fetchAdminUsers(): Promise<AdminUserRecord[]> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase
+    .from('admin_users')
+    .select('id, email, full_name, role, is_active, created_at')
+    .order('created_at', { ascending: true });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as AdminUserRecord[];
+}
+
+export async function setAdminUserActive(adminId: string, isActive: boolean): Promise<void> {
+  const supabase = getSupabaseClient();
+  const { error } = await supabase
+    .from('admin_users')
+    .update({ is_active: isActive })
+    .eq('id', adminId);
+  if (error) throw new Error(error.message);
+}
+
+export async function checkBackendHealth(): Promise<{
+  ok: boolean;
+  service: string;
+  database?: string;
+  storage?: string;
+  keyVersion?: string;
+  emailDailyLimit?: number;
+}> {
+  const res = await fetch(apiUrl('/api/health'));
+  if (!res.ok) throw new Error(`Health check failed (${res.status})`);
+  return (await res.json()) as {
+    ok: boolean;
+    service: string;
+    database?: string;
+    storage?: string;
+    keyVersion?: string;
+    emailDailyLimit?: number;
+  };
+}
+
+export async function fetchEmailQueueStats(): Promise<EmailQueueSummary> {
+  const token = await getAccessToken();
+  const res = await fetch(apiUrl('/api/emails/queue-stats'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const data = (await res.json()) as EmailQueueSummary & { error?: string };
+  if (!res.ok) throw new Error(data.error || 'Failed to fetch email queue stats');
+  return data;
+}
+
+export async function triggerProcessEmailQueue(batchSize = 25): Promise<{
+  claimedCount: number;
+  sentCount: number;
+  failedCount: number;
+  requeuedCount: number;
+  summary: EmailQueueSummary;
+}> {
+  const token = await getAccessToken();
+  const res = await fetch(apiUrl('/api/emails/process-queue'), {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ batchSize }),
+  });
+  const data = (await res.json()) as {
+    claimedCount: number;
+    sentCount: number;
+    failedCount: number;
+    requeuedCount: number;
+    summary: EmailQueueSummary;
+    error?: string;
+  };
+  if (!res.ok) throw new Error(data.error || 'Failed to process email queue');
+  return data;
+}
+
+export async function triggerRequeueFailedEmails(): Promise<{ requeuedCount: number }> {
+  const token = await getAccessToken();
+  const res = await fetch(apiUrl('/api/emails/requeue-failed'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const data = (await res.json()) as { requeuedCount: number; error?: string };
+  if (!res.ok) throw new Error(data.error || 'Failed to requeue failed emails');
+  return data;
+}
+
+/**
+ * Non-sensitive registration CSV export (excludes credentials & private storage tokens).
+ */
+export function exportRegistrationsToCsv(teams: TeamRecord[], filenamePrefix = 'cyra-ctf-registrations') {
+  const headers = [
+    'Registration Ref',
+    'Team Name',
+    'Category',
+    'College',
+    'Participant Order',
+    'Full Name',
+    'CTF Username',
+    'Role',
+    'Email',
+    'Phone',
+    'Transaction ID',
+    'Fee INR',
+    'Upload Status',
+    'Payment Status',
+    'Registration Status',
+    'Created At',
+  ];
+
+  const rows: string[][] = [];
+  for (const t of teams) {
+    for (const p of t.participants ?? []) {
+      rows.push([
+        t.registration_reference,
+        t.team_name,
+        t.team_category,
+        p.college_name,
+        String(p.participant_order),
+        p.full_name,
+        p.ctf_username,
+        p.is_leader ? 'Leader' : 'Member',
+        p.email,
+        p.phone_number,
+        t.transaction_id,
+        String(t.expected_amount_inr),
+        t.upload_status ?? 'submitted',
+        t.payment_status,
+        t.registration_status,
+        t.created_at,
+      ]);
+    }
+  }
+
+  const csvContent = [headers, ...rows]
+    .map((cols) => cols.map((v) => `"${String(v ?? '').replaceAll('"', '""')}"`).join(','))
+    .join('\n');
+
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${filenamePrefix}-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+export async function exportRegistrationsToExcel(teams: TeamRecord[]) {
+  const workbook = new ExcelJS.Workbook();
+  const sheet = workbook.addWorksheet('Registrations');
+
+  sheet.columns = [
+    { header: 'Registration Ref', key: 'ref', width: 18 },
+    { header: 'Team Name', key: 'team_name', width: 22 },
+    { header: 'Category', key: 'category', width: 12 },
+    { header: 'College', key: 'college', width: 32 },
+    { header: 'Full Name', key: 'full_name', width: 24 },
+    { header: 'CTF Username', key: 'username', width: 18 },
+    { header: 'Role', key: 'role', width: 10 },
+    { header: 'Email', key: 'email', width: 28 },
+    { header: 'Phone', key: 'phone', width: 16 },
+    { header: 'Transaction ID', key: 'tx', width: 20 },
+    { header: 'Team Fee INR', key: 'fee', width: 14 },
+    { header: 'Upload Status', key: 'upload_status', width: 16 },
+    { header: 'Payment Status', key: 'payment_status', width: 20 },
+    { header: 'Registration Status', key: 'reg_status', width: 20 },
+  ];
+
+  for (const t of teams) {
+    for (const p of t.participants ?? []) {
+      sheet.addRow({
+        ref: t.registration_reference,
+        team_name: t.team_name,
+        category: t.team_category,
+        college: p.college_name,
+        full_name: p.full_name,
+        username: p.ctf_username,
+        role: p.is_leader ? 'Leader' : 'Member',
+        email: p.email,
+        phone: p.phone_number,
+        tx: t.transaction_id,
+        fee: t.expected_amount_inr,
+        upload_status: t.upload_status ?? 'submitted',
+        payment_status: t.payment_status,
+        reg_status: t.registration_status,
+      });
+    }
+  }
+
+  const buffer = await workbook.xlsx.writeBuffer();
+  const blob = new Blob([buffer], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `cyra-ctf-1.0-registrations-${new Date().toISOString().slice(0, 10)}.xlsx`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}

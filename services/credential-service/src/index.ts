@@ -1,11 +1,16 @@
 import cors from 'cors';
+import 'dotenv/config';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
+import multer from 'multer';
 import { ZodError } from 'zod';
 import { getEnv } from './config/env.js';
+import { adminRouter } from './routes/admin.js';
 import { credentialsRouter } from './routes/credentials.js';
 import { emailsRouter } from './routes/emails.js';
+import { publicRouter } from './routes/public.js';
+import { isAppsScriptConfigured } from './services/googleAppsScriptService.js';
 
 export function createApp() {
   const env = getEnv();
@@ -17,64 +22,81 @@ export function createApp() {
     cors({
       origin: env.corsOrigins,
       methods: ['GET', 'POST', 'PATCH', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Queue-Secret'],
     })
   );
   app.use(express.json({ limit: '1mb' }));
 
   const standardLimiter = rateLimit({
     windowMs: 60 * 1000,
-    max: 60,
+    max: 90,
     standardHeaders: true,
     legacyHeaders: false,
   });
 
   const exportLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 10,
+    max: 15,
     standardHeaders: true,
     legacyHeaders: false,
   });
 
-  app.get('/health', (_req, res) => {
+  const healthHandler = (_req: Request, res: Response) => {
     res.json({
-      status: 'ok',
-      service: 'cyra-ctf-credential-service',
-      eventYear: 2027,
+      ok: true,
+      service: 'cyra-ctf-backend',
+      database: 'supabase',
+      storage: isAppsScriptConfigured() ? 'google_apps_script_drive' : 'unconfigured',
       keyVersion: env.activeKeyVersion,
+      emailDailyLimit: env.emailDailyLimit,
+      timestamp: new Date().toISOString(),
     });
-  });
+  };
 
+  app.get('/health', healthHandler);
+  app.get('/api/health', healthHandler);
+
+  app.use('/api/public', standardLimiter, publicRouter);
+  app.use('/api/admin', standardLimiter, adminRouter);
   app.use('/api/credentials/export-csv', exportLimiter);
   app.use('/api/credentials', standardLimiter, credentialsRouter);
   app.use('/api/emails', standardLimiter, emailsRouter);
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (err instanceof multer.MulterError) {
+      res.status(400).json({
+        error:
+          err.code === 'LIMIT_FILE_SIZE'
+            ? 'Uploaded file exceeds the 5 MB size limit'
+            : `Upload error: ${err.message}`,
+      });
+      return;
+    }
+
     if (err instanceof ZodError) {
       res.status(400).json({
-        error: 'Validation error',
-        details: err.errors.map((e) => ({ path: e.path.join('.'), message: e.message })),
+        error: 'Validation failed',
+        issues: err.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
       });
       return;
     }
 
     const message = err instanceof Error ? err.message : 'Internal server error';
-    console.error('[credential-service] request error:', message);
+    console.error('[cyra-backend]', err);
     res.status(500).json({ error: message });
   });
 
   return app;
 }
 
-const isMainModule =
-  typeof process !== 'undefined' &&
-  process.argv[1] &&
-  import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/'));
+const isMainServer = !process.env.VERCEL && process.env.NODE_ENV !== 'test';
 
-if (isMainModule || process.env.START_SERVER === 'true') {
+if (isMainServer) {
   const env = getEnv();
   const app = createApp();
-  app.listen(env.port, () => {
-    console.log(`[cyra-credential-service] listening on port ${env.port} (${env.nodeEnv})`);
+  app.listen(env.port, '0.0.0.0', () => {
+    console.log(
+      `[cyra-backend] Listening on port ${env.port} (Supabase + Google Drive + Resend, emailDailyLimit=${env.emailDailyLimit})`
+    );
   });
 }

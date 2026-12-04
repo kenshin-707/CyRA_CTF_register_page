@@ -1,6 +1,16 @@
 export type TeamCategory = 'internal' | 'external';
 export type PaymentStatus = 'pending_verification' | 'approved' | 'rejected';
 export type RegistrationStatus = 'pending_verification' | 'approved' | 'rejected';
+export type TeamUploadStatus =
+  | 'pending'
+  | 'uploading'
+  | 'upload_failed'
+  | 'submitted'
+  | 'payment_pending'
+  | 'payment_verified';
+export type DocumentType = 'college_id' | 'payment_proof' | 'additional_document';
+export type DocumentUploadStatus = 'pending' | 'uploading' | 'upload_failed' | 'uploaded' | 'replaced';
+export type DocumentVerificationStatus = 'pending' | 'verified' | 'rejected';
 export type CredentialStatus = 'pending' | 'credentials_generated';
 export type EmailDeliveryStatus = 'pending' | 'email_sent' | 'email_failed';
 export type PlatformProvisioningStatus = 'platform_account_pending' | 'platform_account_provisioned';
@@ -51,6 +61,7 @@ export interface RegistrationConfirmation {
   leader_email: string;
   leader_name: string;
   acknowledgement_sent?: boolean;
+  acknowledgement_queued?: boolean;
 }
 
 export interface TeamRecord {
@@ -67,12 +78,68 @@ export interface TeamRecord {
   expected_amount_inr: number;
   payment_status: PaymentStatus;
   registration_status: RegistrationStatus;
+  upload_status?: TeamUploadStatus;
+  drive_folder_id?: string | null;
   review_notes: string | null;
   reviewed_by: string | null;
   reviewed_at: string | null;
   created_at: string;
   participants?: ParticipantRecord[];
   payments?: PaymentRecord | PaymentRecord[];
+  registration_documents?: RegistrationDocumentRecord[];
+}
+
+export interface RegistrationDocumentRecord {
+  id: string;
+  registration_reference: string;
+  team_id: string;
+  participant_id: string | null;
+  document_type: DocumentType;
+  original_file_name: string;
+  storage_file_name: string;
+  drive_file_id: string | null;
+  drive_parent_folder_id: string | null;
+  mime_type: string;
+  file_size: number;
+  upload_status: DocumentUploadStatus;
+  verification_status: DocumentVerificationStatus;
+  idempotency_key: string;
+  notes: string | null;
+  last_error?: string | null;
+  replaced_by: string | null;
+  archived_drive_file_id?: string | null;
+  uploaded_at: string;
+  verified_by: string | null;
+  verified_at: string | null;
+  updated_at: string;
+  teams?: {
+    registration_reference: string;
+    team_name: string;
+    team_category: TeamCategory;
+    payment_status: PaymentStatus;
+    registration_status: RegistrationStatus;
+    upload_status?: TeamUploadStatus;
+  };
+  participants?: {
+    full_name: string;
+    ctf_username: string;
+    email: string;
+    is_leader: boolean;
+    participant_order: number;
+  } | null;
+}
+
+export interface AdminAuditLogRecord {
+  id: string;
+  actor_id: string | null;
+  actor_email: string;
+  action: string;
+  target_type: string;
+  target_id: string | null;
+  details: Record<string, unknown>;
+  ip_address: string | null;
+  user_agent: string | null;
+  created_at: string;
 }
 
 export interface ParticipantRecord {
@@ -171,4 +238,14 @@ export interface AdminUserRecord {
   role: AdminRole;
   is_active: boolean;
   created_at?: string;
+}
+
+export interface EmailQueueSummary {
+  daily_limit: number;
+  sent_today: number;
+  remaining_today: number;
+  queued: number;
+  processing: number;
+  failed: number;
+  total_sent: number;
 }

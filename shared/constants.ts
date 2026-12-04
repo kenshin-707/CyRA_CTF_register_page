@@ -7,8 +7,8 @@ export const MAX_TEAM_SIZE = 4;
 export const HOST_COLLEGE_NAME = 'Sree Sakthi Engineering College';
 
 export const ALLOWED_ID_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-export const ALLOWED_PAYMENT_MIME_TYPES = ['image/jpeg', 'image/png', 'application/pdf'];
-export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
+export const ALLOWED_PAYMENT_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB client pre-compression cap
 
 export function calculateRegistrationFee(participantCount: number): number {
   if (!Number.isInteger(participantCount) || participantCount < MIN_TEAM_SIZE || participantCount > MAX_TEAM_SIZE) {

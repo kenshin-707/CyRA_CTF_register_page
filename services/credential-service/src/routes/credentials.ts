@@ -32,7 +32,10 @@ credentialsRouter.get('/statuses', requireAdmin(['super_admin', 'admin', 'review
 credentialsRouter.post('/generate', requireAdmin(['super_admin', 'admin']), async (req, res, next) => {
   try {
     const parsed = scopeSchema.parse(req.body ?? {});
-    const result = await generateCredentialsForApprovedParticipants(parsed);
+    const result = await generateCredentialsForApprovedParticipants({
+      ...parsed,
+      admin: req.admin,
+    });
     res.json(result);
   } catch (err) {
     next(err);
@@ -46,7 +49,10 @@ credentialsRouter.post('/send-emails', requireAdmin(['super_admin', 'admin']), a
         mode: z.enum(['pending_only', 'retry_failed', 'all_unsent']).optional(),
       })
       .parse(req.body ?? {});
-    const result = await sendCredentialEmails(parsed);
+    const result = await sendCredentialEmails({
+      ...parsed,
+      admin: req.admin,
+    });
     res.json(result);
   } catch (err) {
     next(err);
@@ -56,7 +62,11 @@ credentialsRouter.post('/send-emails', requireAdmin(['super_admin', 'admin']), a
 credentialsRouter.post('/retry-failed', requireAdmin(['super_admin', 'admin']), async (req, res, next) => {
   try {
     const parsed = scopeSchema.parse(req.body ?? {});
-    const result = await sendCredentialEmails({ ...parsed, mode: 'retry_failed' });
+    const result = await sendCredentialEmails({
+      ...parsed,
+      mode: 'retry_failed',
+      admin: req.admin,
+    });
     res.json(result);
   } catch (err) {
     next(err);

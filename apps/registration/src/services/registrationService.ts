@@ -1,13 +1,12 @@
-import { CREDENTIAL_SERVICE_URL, getSupabaseClient } from '../lib/supabase';
+import { apiUrl } from '../lib/supabase';
 import type {
   ParticipantFormInput,
   RegistrationConfirmation,
   TeamCategory,
 } from '../lib/types';
 
-function sanitizeFilename(name: string): string {
-  return name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80);
-}
+const APPS_SCRIPT_RAW_LIMIT_BYTES = 3670016; // 3.5 MB raw (~4.7 MB base64 JSON)
+const IMAGE_AUTO_OPTIMIZE_THRESHOLD = 2 * 1024 * 1024; // 2 MB
 
 export interface AvailabilityResult {
   team_name_taken: boolean;
@@ -22,18 +21,126 @@ export async function checkRegistrationAvailability(params: {
   emails?: string[];
   transactionId?: string;
 }): Promise<AvailabilityResult> {
-  const supabase = getSupabaseClient();
-  const { data, error } = await supabase.rpc('check_registration_availability', {
-    p_team_name: params.teamName ?? null,
-    p_usernames: params.usernames ?? [],
-    p_emails: params.emails ?? [],
-    p_transaction_id: params.transactionId ?? null,
+  const res = await fetch(apiUrl('/api/public/check-availability'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
   });
 
-  if (error) {
-    throw new Error(`Availability check failed: ${error.message}`);
+  const payload = (await res.json().catch(() => ({}))) as AvailabilityResult & { error?: string };
+  if (!res.ok) {
+    throw new Error(payload.error || `Availability check failed (${res.status})`);
   }
-  return data as AvailabilityResult;
+  return payload;
+}
+
+function getOrCreateSubmissionIdempotencyKey(teamName: string, transactionId: string): string {
+  const storageKey = `cyra-reg-idem:${teamName.trim().toLowerCase()}:${transactionId.trim()}`;
+  try {
+    const existing = sessionStorage.getItem(storageKey);
+    if (existing) return existing;
+    const created = crypto.randomUUID();
+    sessionStorage.setItem(storageKey, created);
+    return created;
+  } catch {
+    return crypto.randomUUID();
+  }
+}
+
+function clearSubmissionIdempotencyKey(teamName: string, transactionId: string): void {
+  const storageKey = `cyra-reg-idem:${teamName.trim().toLowerCase()}:${transactionId.trim()}`;
+  try {
+    sessionStorage.removeItem(storageKey);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+/**
+ * Optimizes large camera photos on client canvas so payloads stay safely under
+ * Vercel 4.5 MB & Google Apps Script base64 payload ceilings without sacrificing legibility.
+ */
+async function prepareFileForAppsScriptUpload(file: File): Promise<File> {
+  if (file.type === 'application/pdf') {
+    if (file.size > APPS_SCRIPT_RAW_LIMIT_BYTES) {
+      throw new Error(
+        `PDF "${file.name}" exceeds the 3.5 MB limit required by Google Apps Script storage. Please compress the PDF or upload a clear JPG/PNG screenshot.`
+      );
+    }
+    return file;
+  }
+
+  if (file.size <= IMAGE_AUTO_OPTIMIZE_THRESHOLD || typeof document === 'undefined') {
+    return file;
+  }
+
+  try {
+    const imgUrl = URL.createObjectURL(file);
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Unable to read image for optimization'));
+      el.src = imgUrl;
+    });
+    URL.revokeObjectURL(imgUrl);
+
+    const maxDim = 1800;
+    const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.width * scale));
+    canvas.height = Math.max(1, Math.round(img.height * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return file;
+
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+    const outMime = file.type === 'image/png' ? 'image/jpeg' : file.type;
+    const outExt = outMime === 'image/webp' ? 'webp' : 'jpg';
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, outMime, 0.85)
+    );
+    if (!blob || blob.size >= file.size) {
+      if (file.size > APPS_SCRIPT_RAW_LIMIT_BYTES) {
+        throw new Error(`Image "${file.name}" exceeds 3.5 MB Apps Script limit.`);
+      }
+      return file;
+    }
+
+    const base = file.name.replace(/\.[^.]+$/, '');
+    return new File([blob], `${base}.${outExt}`, { type: outMime });
+  } catch {
+    if (file.size > APPS_SCRIPT_RAW_LIMIT_BYTES) {
+      throw new Error(`File "${file.name}" exceeds 3.5 MB Apps Script upload limit.`);
+    }
+    return file;
+  }
+}
+
+async function uploadSingleDocument(params: {
+  teamId: string;
+  documentType: 'college_id' | 'payment_proof';
+  participantId?: string;
+  idempotencyKey: string;
+  file: File;
+}): Promise<void> {
+  const prepared = await prepareFileForAppsScriptUpload(params.file);
+  const formData = new FormData();
+  formData.append('documentType', params.documentType);
+  if (params.participantId) {
+    formData.append('participantId', params.participantId);
+  }
+  formData.append('idempotencyKey', params.idempotencyKey);
+  formData.append('file', prepared, prepared.name);
+
+  const res = await fetch(apiUrl(`/api/public/registrations/${params.teamId}/documents`), {
+    method: 'POST',
+    body: formData,
+  });
+
+  const data = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) {
+    throw new Error(data.error || `Document upload failed (${res.status})`);
+  }
 }
 
 export async function submitTeamRegistration(params: {
@@ -43,94 +150,109 @@ export async function submitTeamRegistration(params: {
   participants: ParticipantFormInput[];
   transactionId: string;
   paymentScreenshot: File;
+  onProgress?: (statusText: string) => void;
 }): Promise<RegistrationConfirmation> {
-  const supabase = getSupabaseClient();
-  const batchId = crypto.randomUUID();
-
-  // 1. Upload each participant's college ID card to private storage bucket
-  const uploadedParticipants: Array<{
-    full_name: string;
-    ctf_username: string;
-    college_name: string;
-    phone_number: string;
-    email: string;
-    college_id_path: string;
-    is_leader: boolean;
-  }> = [];
+  const idempotencyKey = getOrCreateSubmissionIdempotencyKey(
+    params.teamName,
+    params.transactionId
+  );
 
   for (let i = 0; i < params.participants.length; i++) {
-    const p = params.participants[i];
-    if (!p.college_id_file) {
+    if (!params.participants[i].college_id_file) {
       throw new Error(`Missing college ID image for participant ${i + 1}`);
     }
-    const idPath = `registrations/${batchId}/member-${i + 1}-${sanitizeFilename(p.college_id_file.name)}`;
-    const { error: uploadErr } = await supabase.storage
-      .from('college-ids')
-      .upload(idPath, p.college_id_file, {
-        cacheControl: '3600',
-        contentType: p.college_id_file.type,
-        upsert: false,
-      });
-
-    if (uploadErr) {
-      throw new Error(`College ID upload failed for ${p.full_name}: ${uploadErr.message}`);
-    }
-
-    uploadedParticipants.push({
-      full_name: p.full_name.trim(),
-      ctf_username: p.ctf_username.trim(),
-      college_name: p.college_name.trim(),
-      phone_number: p.phone_number.trim(),
-      email: p.email.trim(),
-      college_id_path: idPath,
-      is_leader: i === 0,
-    });
   }
 
-  // 2. Upload payment screenshot to private storage bucket
-  const paymentPath = `registrations/${batchId}/payment-${sanitizeFilename(params.paymentScreenshot.name)}`;
-  const { error: payUploadErr } = await supabase.storage
-    .from('payment-screenshots')
-    .upload(paymentPath, params.paymentScreenshot, {
-      cacheControl: '3600',
-      contentType: params.paymentScreenshot.type,
-      upsert: false,
-    });
-
-  if (payUploadErr) {
-    throw new Error(`Payment screenshot upload failed: ${payUploadErr.message}`);
-  }
-
-  // 3. Call server-side PostgreSQL RPC which calculates fee = participantCount * 250
-  const { data, error: rpcErr } = await supabase.rpc('register_team', {
-    p_team_name: params.teamName.trim(),
-    p_team_category: params.teamCategory,
-    p_college_name: params.collegeName.trim(),
-    p_transaction_id: params.transactionId.trim(),
-    p_screenshot_path: paymentPath,
-    p_participants: uploadedParticipants,
+  // Step 1: Validate metadata/fee on backend, create or resume registration record & Apps Script folders
+  params.onProgress?.('Validating team & initializing Google Drive folders...');
+  const initRes = await fetch(apiUrl('/api/public/registrations/init'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      idempotencyKey,
+      teamName: params.teamName.trim(),
+      teamCategory: params.teamCategory,
+      collegeName: params.collegeName.trim(),
+      transactionId: params.transactionId.trim(),
+      participants: params.participants.map((p, idx) => ({
+        full_name: p.full_name.trim(),
+        ctf_username: p.ctf_username.trim(),
+        college_name: p.college_name.trim(),
+        phone_number: p.phone_number.trim(),
+        email: p.email.trim(),
+        is_leader: idx === 0,
+      })),
+    }),
   });
 
-  if (rpcErr) {
-    throw new Error(rpcErr.message);
+  const initData = (await initRes.json().catch(() => ({}))) as {
+    teamId?: string;
+    participants?: Array<{ id: string; participant_order: number }>;
+    uploadedDocuments?: Array<{ document_type: string; participant_id: string | null }>;
+    error?: string;
+  };
+
+  if (!initRes.ok || !initData.teamId || !initData.participants) {
+    throw new Error(initData.error || `Failed to initialize registration (${initRes.status})`);
   }
 
-  const confirmation = data as RegistrationConfirmation;
+  const teamId = initData.teamId;
+  const alreadyUploaded = initData.uploadedDocuments ?? [];
 
-  // 4. Trigger registration acknowledgement email via the separate credential/email service
-  try {
-    const emailRes = await fetch(`${CREDENTIAL_SERVICE_URL}/api/emails/acknowledgement`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        teamId: confirmation.team_id,
-        registrationReference: confirmation.registration_reference,
-      }),
+  // Step 2: Upload each participant's College ID (skipping any already uploaded on retry)
+  for (let i = 0; i < params.participants.length; i++) {
+    const p = params.participants[i];
+    const participantRecord = initData.participants.find((rec) => rec.participant_order === i + 1);
+    if (!participantRecord) {
+      throw new Error(`Participant slot ${i + 1} mismatch from backend`);
+    }
+
+    const existsOnDrive = alreadyUploaded.some(
+      (d) => d.document_type === 'college_id' && d.participant_id === participantRecord.id
+    );
+    if (existsOnDrive) {
+      continue;
+    }
+
+    params.onProgress?.(
+      `Uploading college ID ${i + 1} of ${params.participants.length} to private Drive...`
+    );
+
+    await uploadSingleDocument({
+      teamId,
+      documentType: 'college_id',
+      participantId: participantRecord.id,
+      idempotencyKey: `${idempotencyKey}:college_id:${participantRecord.id}`,
+      file: p.college_id_file!,
     });
-    confirmation.acknowledgement_sent = emailRes.ok;
-  } catch {
-    confirmation.acknowledgement_sent = false;
   }
 
+  // Step 3: Upload payment proof if not already uploaded on earlier retry
+  const hasPaymentProof = alreadyUploaded.some((d) => d.document_type === 'payment_proof');
+  if (!hasPaymentProof) {
+    params.onProgress?.('Uploading payment screenshot to private Drive...');
+    await uploadSingleDocument({
+      teamId,
+      documentType: 'payment_proof',
+      idempotencyKey: `${idempotencyKey}:payment_proof`,
+      file: params.paymentScreenshot,
+    });
+  }
+
+  // Step 4: Verify completeness on backend, mark submitted, and queue confirmation email
+  params.onProgress?.('Finalizing registration & queuing confirmation email...');
+  const completeRes = await fetch(apiUrl(`/api/public/registrations/${teamId}/complete`), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+  });
+
+  const confirmation = (await completeRes.json().catch(() => ({}))) as RegistrationConfirmation & {
+    error?: string;
+  };
+  if (!completeRes.ok) {
+    throw new Error(confirmation.error || `Failed to finalize registration (${completeRes.status})`);
+  }
+
+  clearSubmissionIdempotencyKey(params.teamName, params.transactionId);
   return confirmation;
 }

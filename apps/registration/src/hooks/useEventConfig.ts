@@ -18,7 +18,12 @@ export function useEventConfig() {
     let cancelled = false;
     (async () => {
       try {
-        const { data, error: dbErr } = await supabase.from('event_config').select('*').limit(1).maybeSingle();
+        const { data, error: dbErr } = await supabase
+          .from('event_config')
+          .select('*')
+          .limit(1)
+          .maybeSingle();
+
         if (!cancelled) {
           if (dbErr) {
             setError(dbErr.message);

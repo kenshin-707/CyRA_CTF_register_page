@@ -1,11 +1,11 @@
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { getEnv } from './env.js';
 
 let adminClient: SupabaseClient | null = null;
 
 /**
- * Returns a Supabase client authenticated with the backend-only service_role key.
- * NEVER import or expose this pattern in frontend code.
+ * Returns the backend-only Supabase client authenticated with `service_role`.
+ * Never expose `SUPABASE_SERVICE_ROLE_KEY` to any frontend bundle or response.
  */
 export function getSupabaseAdmin(): SupabaseClient {
   if (!adminClient) {
@@ -21,7 +21,8 @@ export function getSupabaseAdmin(): SupabaseClient {
 }
 
 /**
- * Ephemeral anon client used exclusively for admin password re-verification on sensitive exports.
+ * Creates a stateless auth-only Supabase client using the anon key for
+ * step-up password verification without mutating any persistent session.
  */
 export function createEphemeralAuthClient(): SupabaseClient {
   const env = getEnv();

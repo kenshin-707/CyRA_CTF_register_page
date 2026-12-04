@@ -1,14 +1,18 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { getSupabaseAdmin } from '../config/supabase.js';
-import { sendResendEmail } from '../email/resendClient.js';
-import { buildAcknowledgementEmail } from '../email/templates.js';
+import { requireAdmin, requireAdminOrQueueSecret } from '../security/auth.js';
+import {
+  enqueueAcknowledgementEmail,
+  getEmailQueueSummary,
+  processEmailQueue,
+  requeueFailedEmails,
+} from '../services/emailQueueService.js';
 
 export const emailsRouter = Router();
 
 /**
- * Public post-registration acknowledgement trigger.
- * Validates against the database record (never trusts client-supplied totals or emails).
+ * Public post-registration confirmation email trigger.
+ * Enqueues idempotently and sends immediately only while within the 90/day Resend quota.
  */
 emailsRouter.post('/acknowledgement', async (req, res, next) => {
   try {
@@ -19,43 +23,49 @@ emailsRouter.post('/acknowledgement', async (req, res, next) => {
       })
       .parse(req.body);
 
-    const supabase = getSupabaseAdmin();
-    const { data: team, error } = await supabase
-      .from('teams')
-      .select(
-        'id, registration_reference, team_name, team_category, team_size, expected_amount_inr, leader_name, leader_email, transaction_id'
-      )
-      .eq('id', body.teamId)
-      .eq('registration_reference', body.registrationReference)
-      .single();
-
-    if (error || !team) {
-      res.status(404).json({ error: 'Matching registration not found' });
+    const result = await enqueueAcknowledgementEmail(body);
+    res.json(result);
+  } catch (err) {
+    if (err instanceof Error && err.message === 'Matching registration not found') {
+      res.status(404).json({ error: err.message });
       return;
     }
+    next(err);
+  }
+});
 
-    const content = buildAcknowledgementEmail({
-      registrationReference: team.registration_reference,
-      teamName: team.team_name,
-      teamCategory: team.team_category,
-      teamSize: team.team_size,
-      expectedAmountInr: team.expected_amount_inr,
-      leaderName: team.leader_name,
-      transactionId: team.transaction_id,
-    });
+/**
+ * Worker endpoint for GCP Cloud Scheduler or Admin manual flush.
+ * Claims and dispatches up to `batchSize` queued emails without exceeding 90/day.
+ */
+emailsRouter.post('/process-queue', requireAdminOrQueueSecret, async (req, res, next) => {
+  try {
+    const body = z
+      .object({
+        batchSize: z.coerce.number().int().min(1).max(90).default(25),
+      })
+      .parse(req.body ?? {});
 
-    const result = await sendResendEmail({
-      to: team.leader_email,
-      content,
-      idempotencyKey: `cyra-ack-${team.id}`,
-    });
+    const result = await processEmailQueue(body.batchSize);
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
 
-    if (!result.success) {
-      res.status(502).json({ sent: false, error: result.error });
-      return;
-    }
+emailsRouter.get('/queue-stats', requireAdmin(['super_admin', 'admin', 'reviewer']), async (_req, res, next) => {
+  try {
+    const summary = await getEmailQueueSummary();
+    res.json(summary);
+  } catch (err) {
+    next(err);
+  }
+});
 
-    res.json({ sent: true, messageId: result.messageId });
+emailsRouter.post('/requeue-failed', requireAdmin(['super_admin', 'admin']), async (_req, res, next) => {
+  try {
+    const result = await requeueFailedEmails();
+    res.json(result);
   } catch (err) {
     next(err);
   }

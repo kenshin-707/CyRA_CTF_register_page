@@ -1,79 +1,116 @@
-import dotenv from 'dotenv';
 import { z } from 'zod';
-
-dotenv.config();
 
 const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(4000),
-  NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
-  CORS_ORIGIN: z.string().default('http://localhost:5173'),
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  CORS_ORIGIN: z.string().default('http://localhost:5173,http://localhost:5174'),
+
   SUPABASE_URL: z.string().url('SUPABASE_URL must be a valid URL'),
-  SUPABASE_ANON_KEY: z.string().min(10, 'SUPABASE_ANON_KEY is required'),
-  SUPABASE_SERVICE_ROLE_KEY: z.string().min(10, 'SUPABASE_SERVICE_ROLE_KEY is required'),
-  RESEND_API_KEY: z.string().min(1, 'RESEND_API_KEY is required'),
-  EMAIL_FROM: z.string().min(3).default('CyRA CTF 1.0 <ctf@cyracommunity.org>'),
-  EMAIL_REPLY_TO: z.string().email().optional().or(z.literal('')),
+  SUPABASE_ANON_KEY: z.string().min(20, 'SUPABASE_ANON_KEY is required'),
+  SUPABASE_SERVICE_ROLE_KEY: z.string().min(20, 'SUPABASE_SERVICE_ROLE_KEY is required'),
+
+  // Google Apps Script Web App Storage Bridge (backend-only secrets)
+  APPS_SCRIPT_WEB_APP_URL: z.string().url().optional().or(z.literal('')),
+  APPS_SCRIPT_SHARED_SECRET: z.string().min(24).optional().or(z.literal('')),
+  GOOGLE_DRIVE_ROOT_FOLDER_ID: z.string().optional(),
+  APPS_SCRIPT_TIMEOUT_MS: z.coerce.number().int().min(5000).max(120000).default(35000),
+  APPS_SCRIPT_MAX_FILE_BYTES: z.coerce
+    .number()
+    .int()
+    .min(65536)
+    .max(5 * 1024 * 1024)
+    .default(3670016), // 3.5 MB raw binary (~4.7 MB base64 JSON)
+
+  RESEND_API_KEY: z.string().min(6, 'RESEND_API_KEY is required'),
+  EMAIL_FROM: z.string().min(3, 'EMAIL_FROM is required'),
+  EMAIL_REPLY_TO: z.string().email().optional(),
+  EMAIL_DAILY_LIMIT: z.coerce.number().int().min(1).max(1000).default(90),
+  QUEUE_WORKER_SECRET: z.string().min(16).optional(),
+
   CREDENTIAL_ENCRYPTION_KEY: z
     .string()
-    .regex(/^[0-9a-fA-F]{64}$/, 'CREDENTIAL_ENCRYPTION_KEY must be a 64-character hex string (32 bytes)'),
+    .regex(/^[0-9a-fA-F]{64}$/, 'CREDENTIAL_ENCRYPTION_KEY must be a 64-char hex string (32 bytes)'),
   CREDENTIAL_ENCRYPTION_KEY_VERSION: z.string().min(1).default('v1'),
-  CREDENTIAL_ENCRYPTION_KEYS_JSON: z.string().optional(),
-  ALLOWED_ADMIN_ROLES: z.string().default('super_admin,admin'),
-  CTF_PLATFORM_URL: z.string().optional(),
+  CREDENTIAL_ENCRYPTION_LEGACY_KEYS: z.string().optional(),
+
+  ALLOWED_ADMIN_ROLES: z.string().default('super_admin,admin,reviewer'),
 });
 
 export interface ParsedEnv {
   port: number;
-  nodeEnv: 'development' | 'production' | 'test';
+  nodeEnv: 'development' | 'test' | 'production';
   corsOrigins: string[];
   supabaseUrl: string;
   supabaseAnonKey: string;
   supabaseServiceRoleKey: string;
+  appsScriptWebAppUrl?: string;
+  appsScriptSharedSecret?: string;
+  googleDriveRootFolderId?: string;
+  appsScriptTimeoutMs: number;
+  appsScriptMaxFileBytes: number;
   resendApiKey: string;
   emailFrom: string;
   emailReplyTo?: string;
+  emailDailyLimit: number;
+  queueWorkerSecret?: string;
   activeKeyVersion: string;
   encryptionKeys: Record<string, Buffer>;
   allowedAdminRoles: string[];
-  ctfPlatformUrl?: string;
 }
 
-export function loadEnv(raw: NodeJS.ProcessEnv = process.env): ParsedEnv {
-  const parsed = envSchema.parse(raw);
+export function loadEnv(source: NodeJS.ProcessEnv = process.env): ParsedEnv {
+  const parsed = envSchema.parse(source);
 
-  const keyMap: Record<string, Buffer> = {};
-  if (parsed.CREDENTIAL_ENCRYPTION_KEYS_JSON) {
-    const extra = JSON.parse(parsed.CREDENTIAL_ENCRYPTION_KEYS_JSON) as Record<string, string>;
-    for (const [ver, hexKey] of Object.entries(extra)) {
+  const encryptionKeys: Record<string, Buffer> = {
+    [parsed.CREDENTIAL_ENCRYPTION_KEY_VERSION]: Buffer.from(parsed.CREDENTIAL_ENCRYPTION_KEY, 'hex'),
+  };
+
+  if (parsed.CREDENTIAL_ENCRYPTION_LEGACY_KEYS) {
+    const rawMap = JSON.parse(parsed.CREDENTIAL_ENCRYPTION_LEGACY_KEYS) as Record<string, string>;
+    for (const [ver, hexKey] of Object.entries(rawMap)) {
       if (!/^[0-9a-fA-F]{64}$/.test(hexKey)) {
-        throw new Error(`Encryption key for version "${ver}" must be a 64-char hex string`);
+        throw new Error(`Invalid legacy encryption key format for version "${ver}"`);
       }
-      keyMap[ver] = Buffer.from(hexKey, 'hex');
+      encryptionKeys[ver] = Buffer.from(hexKey, 'hex');
     }
   }
-  keyMap[parsed.CREDENTIAL_ENCRYPTION_KEY_VERSION] = Buffer.from(parsed.CREDENTIAL_ENCRYPTION_KEY, 'hex');
 
   return {
     port: parsed.PORT,
     nodeEnv: parsed.NODE_ENV,
-    corsOrigins: parsed.CORS_ORIGIN.split(',').map((s) => s.trim()).filter(Boolean),
+    corsOrigins: parsed.CORS_ORIGIN.split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
     supabaseUrl: parsed.SUPABASE_URL,
     supabaseAnonKey: parsed.SUPABASE_ANON_KEY,
     supabaseServiceRoleKey: parsed.SUPABASE_SERVICE_ROLE_KEY,
+    appsScriptWebAppUrl: parsed.APPS_SCRIPT_WEB_APP_URL?.trim() || undefined,
+    appsScriptSharedSecret: parsed.APPS_SCRIPT_SHARED_SECRET?.trim() || undefined,
+    googleDriveRootFolderId: parsed.GOOGLE_DRIVE_ROOT_FOLDER_ID?.trim() || undefined,
+    appsScriptTimeoutMs: parsed.APPS_SCRIPT_TIMEOUT_MS,
+    appsScriptMaxFileBytes: parsed.APPS_SCRIPT_MAX_FILE_BYTES,
     resendApiKey: parsed.RESEND_API_KEY,
     emailFrom: parsed.EMAIL_FROM,
-    emailReplyTo: parsed.EMAIL_REPLY_TO || undefined,
+    emailReplyTo: parsed.EMAIL_REPLY_TO,
+    emailDailyLimit: parsed.EMAIL_DAILY_LIMIT,
+    queueWorkerSecret: parsed.QUEUE_WORKER_SECRET?.trim() || undefined,
     activeKeyVersion: parsed.CREDENTIAL_ENCRYPTION_KEY_VERSION,
-    encryptionKeys: keyMap,
-    allowedAdminRoles: parsed.ALLOWED_ADMIN_ROLES.split(',').map((s) => s.trim()).filter(Boolean),
-    ctfPlatformUrl: parsed.CTF_PLATFORM_URL || undefined,
+    encryptionKeys,
+    allowedAdminRoles: parsed.ALLOWED_ADMIN_ROLES.split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
   };
 }
 
 let cachedEnv: ParsedEnv | null = null;
+
 export function getEnv(): ParsedEnv {
   if (!cachedEnv) {
     cachedEnv = loadEnv();
   }
   return cachedEnv;
+}
+
+export function resetEnvCache(): void {
+  cachedEnv = null;
 }

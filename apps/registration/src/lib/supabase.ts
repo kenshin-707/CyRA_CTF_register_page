@@ -24,7 +24,7 @@ if (supabaseUrl && supabaseAnonKey) {
 export function getSupabaseClient(): SupabaseClient {
   if (!client) {
     throw new Error(
-      'Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in frontend/.env.'
+      'Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.'
     );
   }
   return client;
@@ -34,6 +34,11 @@ export function tryGetSupabaseClient(): SupabaseClient | null {
   return client;
 }
 
-export const CREDENTIAL_SERVICE_URL = (
-  (import.meta.env.VITE_CREDENTIAL_SERVICE_URL as string | undefined) || 'http://localhost:4000'
+export const API_BASE_URL = (
+  (import.meta.env.VITE_API_BASE_URL as string | undefined) || ''
 ).replace(/\/$/, '');
+
+export function apiUrl(path: string): string {
+  const normalized = path.startsWith('/') ? path : `/${path}`;
+  return `${API_BASE_URL}${normalized}`;
+}

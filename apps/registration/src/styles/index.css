@@ -62,6 +62,17 @@
   border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
+/* Isolated Admin Console styling (used exclusively inside /k3nsh1n routes) */
+.admin-panel {
+  background: rgba(21, 17, 38, 0.88);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(139, 117, 255, 0.24);
+}
+
+.admin-input {
+  @apply w-full rounded-xl border border-[#8B75FF]/30 bg-[#090814] px-3.5 py-2 text-sm text-[#F5F1FF] placeholder:text-[#BCAEFF]/40 focus:border-[#FF9FCA] focus:outline-none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

@@ -1,58 +1,29 @@
-# Deployment & Credential Export Guide
+# Security Architecture & Credential Export Guide
 
-## 1. Replacing `payment_qr.jpeg` Without Code Changes
+## 1. Zero-Trust Boundary Across Frontend, Vercel, Apps Script & Supabase
 
-Drop your official payment QR image at:
+- **Unified Domain, Independent Experiences**:
+  - Public `/` & `/register` load only public registration code and never link to `/k3nsh1n`.
+  - `/k3nsh1n/*` loads lazily, carries `X-Robots-Tag: noindex, nofollow`, and verifies Supabase Auth + active `public.admin_users` roles on every API call.
+- **Server-to-Server Auth to Google Apps Script (`appsScriptAuth.ts` ↔ `Authentication.gs`)**:
+  - Browser clients NEVER communicate directly with Apps Script or Google Drive.
+  - Every Vercel-to-Apps-Script POST request carries an `HMAC-SHA256` signature over `${timestamp}.${requestId}.${operation}.${payloadHash}` using `APPS_SCRIPT_SHARED_SECRET` stored exclusively in Vercel server env and Apps Script **Script Properties**.
+  - Requests older than 300 seconds or reusing a previously seen `requestId` (tracked in `CacheService.getScriptCache()`) are rejected.
+- **Private Google Drive Storage**:
+  - Uploaded files are stored with `DriveApp.Access.PRIVATE` and `Permission.NONE`.
+  - Public links and raw Drive URLs are never returned to browsers; admins view/download files strictly via `GET /api/admin/documents/:docId/content` (`requireAdmin`).
+  - Replaced documents are preserved in `CyRA_CTF_2027/Archived_Documents/<TEAM>/` rather than permanently deleted.
 
-```text
-apps/registration/public/payment_qr.jpeg
-```
+---
 
-Redeploy the public registration app. Until `payment_qr.jpeg` is added, Step 4 displays a clean placeholder automatically. Alternatively, update `event_config.payment_qr_path` from the Admin Portal's **Event Configuration** module.
+## 2. File Validation & Payload Limits
 
-## 2. Generating the AES-256-GCM Encryption Key
+- Participant College IDs allow `JPG`, `JPEG`, `PNG`, `WebP`. Payment proofs allow `JPG`, `JPEG`, `PNG`, `WebP`, and `PDF`.
+- Both the Vercel backend and Apps Script validate MIME type, extension, binary magic-byte signatures, non-empty size, and configurable file-size ceilings (`APPS_SCRIPT_MAX_FILE_BYTES`, default `3.5 MB` raw binary so JSON+base64 fits cleanly under Vercel's `4.5 MB` request body limit).
 
-Generate a 32-byte (64-hex-character) encryption key for `/services/credential-service`:
+---
 
-```bash
-node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-```
+## 3. Credential Encryption & Step-Up CSV Export
 
-Store it **only** in `services/credential-service/.env` (`CREDENTIAL_ENCRYPTION_KEY`) and set `CREDENTIAL_ENCRYPTION_KEY_VERSION=v1`.
-
-## 3. Deploying the Three Independent Applications
-
-### Application A — Public Registration Website (`/apps/registration` on Vercel)
-1. Set **Root Directory** to `apps/registration` (ensure Vercel's "Include source files outside of the Root Directory" is enabled so `/shared` resolves).
-2. Build Command: `npm run build` · Output Directory: `dist`.
-3. Environment variables:
-   - `VITE_SUPABASE_URL`
-   - `VITE_SUPABASE_ANON_KEY`
-   - `VITE_CREDENTIAL_SERVICE_URL`
-
-### Application B — Administrator Portal (`/apps/admin` on Vercel)
-1. Deploy as a **separate** Vercel project (e.g. `https://cyra-admin.example.com`).
-2. Set **Root Directory** to `apps/admin`.
-3. Build Command: `npm run build` · Output Directory: `dist`.
-4. Environment variables:
-   - `VITE_SUPABASE_URL`
-   - `VITE_SUPABASE_ANON_KEY`
-   - `VITE_CREDENTIAL_SERVICE_URL`
-   - `VITE_PUBLIC_SITE_URL`
-
-### Shared Backend — Credential Service (`/services/credential-service` on Render / Railway / Fly.io / VPS)
-1. Set Root Directory to `services/credential-service`.
-2. Build Command: `npm run build` · Start Command: `npm start`.
-3. Set `CORS_ORIGIN` to include both deployed frontend origins (comma-separated, e.g. `https://cyra-ctf.example.com,https://cyra-admin.example.com`).
-4. Set all backend secrets (`SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `EMAIL_FROM`, `CREDENTIAL_ENCRYPTION_KEY`, `CREDENTIAL_ENCRYPTION_KEY_VERSION`).
-
-## 4. Credential Generation, Email Dispatch & Authorized Export Workflow
-
-1. **Verify Payment & Team**: In the Admin Portal → **Team Registrations** or **Payment Verification**, inspect the signed-URL college IDs and payment screenshot, then click **Approve Payment & Registration**.
-2. **Generate Passwords**: Open **Credential Management** and click **Generate Passwords (Approved)**. One CSPRNG 16-char password is generated per participant and encrypted with AES-256-GCM.
-3. **Send Credentials via Resend**: Open **Email Delivery Status** and click **Send Pending Credentials** (or **Retry Failed Emails**).
-4. **Export Credentials CSV for CTF Platform Import**:
-   - Open **Credential Export**.
-   - Acknowledge the sensitive data warning, enter an audit justification reason, and **re-enter your Supabase Admin password**.
-   - The backend verifies your JWT, verifies your password, records an entry in `credential_export_audit_logs`, decrypts passwords in memory, and streams the CSV.
-5. **Provision Platform Accounts**: After creating accounts on the CTF platform, toggle each participant's status to `platform_account_provisioned` in **Credential Management**.
+- Approved teams (`payment_status = 'approved'`, `registration_status = 'approved'`) receive 16-char CSPRNG passwords encrypted with **AES-256-GCM** (`CREDENTIAL_ENCRYPTION_KEY`) in `public.ctf_credentials`.
+- `POST /api/credentials/export-csv` requires `super_admin`/`admin` JWT, step-up Supabase Auth password re-verification, an audit reason, and writes immutable entries to `credential_export_audit_logs` and `admin_audit_logs`.
