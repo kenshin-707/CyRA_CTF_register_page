@@ -53,6 +53,36 @@ export async function getCurrentAdminProfile(): Promise<AdminUserRecord | null> 
   return data as AdminUserRecord;
 }
 
+async function parseAdminApiResponse<T extends { error?: string }>(
+  res: Response,
+  fallbackError: string
+): Promise<T> {
+  const raw = await res.text();
+  let parsed: T | null = null;
+  if (raw) {
+    try {
+      parsed = JSON.parse(raw) as T;
+    } catch {
+      parsed = null;
+    }
+  }
+
+  if (!res.ok) {
+    if (parsed?.error) {
+      throw new Error(parsed.error);
+    }
+    const snippet = raw.replace(/\s+/g, ' ').trim().slice(0, 140);
+    throw new Error(
+      snippet ? `${fallbackError} (${res.status}: ${snippet})` : `${fallbackError} (${res.status})`
+    );
+  }
+
+  if (!parsed) {
+    throw new Error(`${fallbackError}: invalid JSON response from backend`);
+  }
+  return parsed;
+}
+
 export async function getAccessToken(): Promise<string> {
   const supabase = getSupabaseClient();
   const { data } = await supabase.auth.getSession();
@@ -106,8 +136,10 @@ export async function fetchAllDocuments(filters?: {
   const res = await fetch(apiUrl(`/api/admin/documents${queryStr ? `?${queryStr}` : ''}`), {
     headers: { Authorization: `Bearer ${token}` },
   });
-  const data = (await res.json()) as { documents?: RegistrationDocumentRecord[]; error?: string };
-  if (!res.ok) throw new Error(data.error || 'Failed to load documents');
+  const data = await parseAdminApiResponse<{
+    documents?: RegistrationDocumentRecord[];
+    error?: string;
+  }>(res, 'Failed to load documents');
   return data.documents ?? [];
 }
 
@@ -174,8 +206,10 @@ export async function verifyDocument(params: {
       notes: params.notes,
     }),
   });
-  const data = (await res.json()) as { error?: string };
-  if (!res.ok) throw new Error(data.error || 'Failed to update document verification status');
+  await parseAdminApiResponse<{ error?: string }>(
+    res,
+    'Failed to update document verification status'
+  );
 }
 
 export async function replaceDocument(params: {
@@ -195,8 +229,11 @@ export async function replaceDocument(params: {
     },
     body: formData,
   });
-  const data = (await res.json()) as { document?: RegistrationDocumentRecord; error?: string };
-  if (!res.ok || !data.document) {
+  const data = await parseAdminApiResponse<{
+    document?: RegistrationDocumentRecord;
+    error?: string;
+  }>(res, 'Failed to replace document');
+  if (!data.document) {
     throw new Error(data.error || 'Failed to replace document');
   }
   return data.document;
@@ -222,8 +259,7 @@ export async function reviewTeamPaymentAndRegistration(params: {
     }),
   });
 
-  const data = (await res.json()) as { error?: string };
-  if (!res.ok) throw new Error(data.error || 'Failed to review team registration');
+  await parseAdminApiResponse<{ error?: string }>(res, 'Failed to review team registration');
 }
 
 export async function fetchEventConfig(): Promise<EventConfig | null> {
@@ -256,8 +292,11 @@ export async function toggleRegistrationOpen(registrationOpen: boolean): Promise
     body: JSON.stringify({ registrationOpen }),
   });
 
-  const data = (await res.json()) as { config?: EventConfig; error?: string };
-  if (!res.ok || !data.config) {
+  const data = await parseAdminApiResponse<{ config?: EventConfig; error?: string }>(
+    res,
+    'Failed to toggle registration status'
+  );
+  if (!data.config) {
     throw new Error(data.error || 'Failed to toggle registration status');
   }
   return data.config;
@@ -271,8 +310,10 @@ export async function fetchCredentialStatuses(
   const res = await fetch(apiUrl(`/api/credentials/statuses${qs}`), {
     headers: { Authorization: `Bearer ${token}` },
   });
-  const data = (await res.json()) as { credentials?: CredentialStatusRecord[]; error?: string };
-  if (!res.ok) throw new Error(data.error || 'Failed to load credential statuses');
+  const data = await parseAdminApiResponse<{
+    credentials?: CredentialStatusRecord[];
+    error?: string;
+  }>(res, 'Failed to load credential statuses');
   return data.credentials ?? [];
 }
 
@@ -289,13 +330,11 @@ export async function triggerGenerateCredentials(teamId?: string): Promise<{
     },
     body: JSON.stringify(teamId ? { teamId } : {}),
   });
-  const data = (await res.json()) as {
+  return parseAdminApiResponse<{
     generatedCount: number;
     skippedCount: number;
     error?: string;
-  };
-  if (!res.ok) throw new Error(data.error || 'Credential generation failed');
-  return data;
+  }>(res, 'Credential generation failed');
 }
 
 export async function triggerSendCredentialEmails(
@@ -311,14 +350,12 @@ export async function triggerSendCredentialEmails(
     },
     body: JSON.stringify({ mode, ...(teamId ? { teamId } : {}) }),
   });
-  const data = (await res.json()) as {
+  return parseAdminApiResponse<{
     sentCount: number;
     failedCount: number;
     skippedAlreadySentCount: number;
     error?: string;
-  };
-  if (!res.ok) throw new Error(data.error || 'Failed to dispatch credential emails');
-  return data;
+  }>(res, 'Failed to dispatch credential emails');
 }
 
 export async function toggleCredentialProvisioning(
@@ -334,9 +371,10 @@ export async function toggleCredentialProvisioning(
     },
     body: JSON.stringify({ credentialIds, status }),
   });
-  const data = (await res.json()) as { updatedCount: number; error?: string };
-  if (!res.ok) throw new Error(data.error || 'Failed to update provisioning status');
-  return data;
+  return parseAdminApiResponse<{ updatedCount: number; error?: string }>(
+    res,
+    'Failed to update provisioning status'
+  );
 }
 
 export async function downloadAuthorizedCredentialsCsv(params: {
@@ -392,8 +430,10 @@ export async function fetchAdminAuditLogs(): Promise<AdminAuditLogRecord[]> {
   const res = await fetch(apiUrl('/api/admin/audit-logs'), {
     headers: { Authorization: `Bearer ${token}` },
   });
-  const data = (await res.json()) as { logs?: AdminAuditLogRecord[]; error?: string };
-  if (!res.ok) throw new Error(data.error || 'Failed to fetch admin audit logs');
+  const data = await parseAdminApiResponse<{ logs?: AdminAuditLogRecord[]; error?: string }>(
+    res,
+    'Failed to fetch admin audit logs'
+  );
   return data.logs ?? [];
 }
 
@@ -441,9 +481,10 @@ export async function fetchEmailQueueStats(): Promise<EmailQueueSummary> {
   const res = await fetch(apiUrl('/api/emails/queue-stats'), {
     headers: { Authorization: `Bearer ${token}` },
   });
-  const data = (await res.json()) as EmailQueueSummary & { error?: string };
-  if (!res.ok) throw new Error(data.error || 'Failed to fetch email queue stats');
-  return data;
+  return parseAdminApiResponse<EmailQueueSummary & { error?: string }>(
+    res,
+    'Failed to fetch email queue stats'
+  );
 }
 
 export async function triggerProcessEmailQueue(batchSize = 25): Promise<{
@@ -462,16 +503,14 @@ export async function triggerProcessEmailQueue(batchSize = 25): Promise<{
     },
     body: JSON.stringify({ batchSize }),
   });
-  const data = (await res.json()) as {
+  return parseAdminApiResponse<{
     claimedCount: number;
     sentCount: number;
     failedCount: number;
     requeuedCount: number;
     summary: EmailQueueSummary;
     error?: string;
-  };
-  if (!res.ok) throw new Error(data.error || 'Failed to process email queue');
-  return data;
+  }>(res, 'Failed to process email queue');
 }
 
 export async function triggerRequeueFailedEmails(): Promise<{ requeuedCount: number }> {
@@ -480,9 +519,10 @@ export async function triggerRequeueFailedEmails(): Promise<{ requeuedCount: num
     method: 'POST',
     headers: { Authorization: `Bearer ${token}` },
   });
-  const data = (await res.json()) as { requeuedCount: number; error?: string };
-  if (!res.ok) throw new Error(data.error || 'Failed to requeue failed emails');
-  return data;
+  return parseAdminApiResponse<{ requeuedCount: number; error?: string }>(
+    res,
+    'Failed to requeue failed emails'
+  );
 }
 
 /**

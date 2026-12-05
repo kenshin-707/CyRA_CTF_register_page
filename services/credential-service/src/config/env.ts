@@ -23,9 +23,9 @@ const envSchema = z.object({
 
   RESEND_API_KEY: z.string().min(6, 'RESEND_API_KEY is required'),
   EMAIL_FROM: z.string().min(3, 'EMAIL_FROM is required'),
-  EMAIL_REPLY_TO: z.string().email().optional(),
+  EMAIL_REPLY_TO: z.string().email().optional().or(z.literal('')),
   EMAIL_DAILY_LIMIT: z.coerce.number().int().min(1).max(1000).default(90),
-  QUEUE_WORKER_SECRET: z.string().min(16).optional(),
+  QUEUE_WORKER_SECRET: z.string().min(16).optional().or(z.literal('')),
 
   CREDENTIAL_ENCRYPTION_KEY: z
     .string()
@@ -91,7 +91,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): ParsedEnv {
     appsScriptMaxFileBytes: parsed.APPS_SCRIPT_MAX_FILE_BYTES,
     resendApiKey: parsed.RESEND_API_KEY,
     emailFrom: parsed.EMAIL_FROM,
-    emailReplyTo: parsed.EMAIL_REPLY_TO,
+    emailReplyTo: parsed.EMAIL_REPLY_TO?.trim() || undefined,
     emailDailyLimit: parsed.EMAIL_DAILY_LIMIT,
     queueWorkerSecret: parsed.QUEUE_WORKER_SECRET?.trim() || undefined,
     activeKeyVersion: parsed.CREDENTIAL_ENCRYPTION_KEY_VERSION,

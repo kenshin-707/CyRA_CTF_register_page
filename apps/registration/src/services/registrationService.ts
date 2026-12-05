@@ -1,4 +1,4 @@
-import { apiUrl } from '../lib/supabase';
+import { apiUrl, tryGetSupabaseClient } from '../lib/supabase';
 import type {
   ParticipantFormInput,
   RegistrationConfirmation,
@@ -15,23 +15,70 @@ export interface AvailabilityResult {
   taken_emails: string[];
 }
 
+async function checkAvailabilityViaSupabaseRpc(params: {
+  teamName?: string;
+  usernames?: string[];
+  emails?: string[];
+  transactionId?: string;
+}): Promise<AvailabilityResult | null> {
+  const supabase = tryGetSupabaseClient();
+  if (!supabase) return null;
+
+  const { data, error } = await supabase.rpc('check_registration_availability', {
+    p_team_name: params.teamName ?? null,
+    p_usernames: params.usernames ?? [],
+    p_emails: params.emails ?? [],
+    p_transaction_id: params.transactionId ?? null,
+  });
+
+  if (error || !data) {
+    return null;
+  }
+
+  return data as AvailabilityResult;
+}
+
 export async function checkRegistrationAvailability(params: {
   teamName?: string;
   usernames?: string[];
   emails?: string[];
   transactionId?: string;
 }): Promise<AvailabilityResult> {
-  const res = await fetch(apiUrl('/api/public/check-availability'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(params),
-  });
+  try {
+    const res = await fetch(apiUrl('/api/public/check-availability'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
 
-  const payload = (await res.json().catch(() => ({}))) as AvailabilityResult & { error?: string };
-  if (!res.ok) {
+    const payload = (await res.json().catch(() => ({}))) as AvailabilityResult & {
+      error?: string;
+    };
+    if (res.ok) {
+      return payload;
+    }
+
+    // If the backend route returned an explicit JSON error, surface it directly.
+    if (payload.error && res.status < 500) {
+      throw new Error(payload.error);
+    }
+
+    // Fall back to the anon-granted Supabase RPC when the API proxy/container returns 5xx.
+    const fallback = await checkAvailabilityViaSupabaseRpc(params);
+    if (fallback) {
+      return fallback;
+    }
+
     throw new Error(payload.error || `Availability check failed (${res.status})`);
+  } catch (err) {
+    if (err instanceof TypeError) {
+      const fallback = await checkAvailabilityViaSupabaseRpc(params);
+      if (fallback) {
+        return fallback;
+      }
+    }
+    throw err;
   }
-  return payload;
 }
 
 function getOrCreateSubmissionIdempotencyKey(teamName: string, transactionId: string): string {
