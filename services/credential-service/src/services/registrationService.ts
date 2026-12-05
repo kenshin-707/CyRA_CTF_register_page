@@ -31,6 +31,100 @@ export interface InitRegistrationInput {
   participants: RegisterParticipantInput[];
 }
 
+export const MAX_PARTICIPANT_CAPACITY = 2000;
+
+export interface CapacityDecision {
+  allowed: boolean;
+  exceedsViaFinalTeamGrace: boolean;
+  currentParticipants: number;
+  maxParticipants: number;
+  remainingBefore: number;
+  projectedParticipants: number;
+  reason?: string;
+}
+
+/**
+ * Enforces the 2,000-participant capacity limit with final-team grace:
+ * If registered participants are strictly under 2,000 (including 1997–1999),
+ * the incoming final team (up to 4 members) is allowed even if its size pushes total > 2,000.
+ * Once currentParticipants >= 2,000, all subsequent teams are rejected.
+ */
+export function evaluateParticipantCapacity(params: {
+  currentParticipants: number;
+  incomingTeamSize: number;
+  maxParticipants?: number;
+}): CapacityDecision {
+  const maxParticipants = params.maxParticipants ?? MAX_PARTICIPANT_CAPACITY;
+  const remainingBefore = Math.max(0, maxParticipants - params.currentParticipants);
+  const projectedParticipants = params.currentParticipants + params.incomingTeamSize;
+
+  if (params.currentParticipants >= maxParticipants) {
+    return {
+      allowed: false,
+      exceedsViaFinalTeamGrace: false,
+      currentParticipants: params.currentParticipants,
+      maxParticipants,
+      remainingBefore: 0,
+      projectedParticipants,
+      reason: `Registration capacity limit (${maxParticipants.toLocaleString()} participants) has been reached`,
+    };
+  }
+
+  return {
+    allowed: true,
+    exceedsViaFinalTeamGrace: projectedParticipants > maxParticipants,
+    currentParticipants: params.currentParticipants,
+    maxParticipants,
+    remainingBefore,
+    projectedParticipants,
+  };
+}
+
+export async function getPublicRegistrationStats() {
+  const supabase = getSupabaseAdmin();
+
+  const [{ data: config }, { data: teams, error: teamsErr }] = await Promise.all([
+    supabase
+      .from('event_config')
+      .select('registration_open, registration_closes_at, max_team_size')
+      .limit(1)
+      .maybeSingle(),
+    supabase
+      .from('teams')
+      .select('team_size, registration_status, upload_status')
+      .neq('registration_status', 'rejected')
+      .in('upload_status', ['submitted', 'payment_pending', 'payment_verified']),
+  ]);
+
+  if (teamsErr) {
+    throw new Error(`Failed to load registration stats: ${teamsErr.message}`);
+  }
+
+  const activeTeams = teams ?? [];
+  const totalTeams = activeTeams.length;
+  const totalParticipants = activeTeams.reduce((sum, row) => sum + Number(row.team_size ?? 0), 0);
+  const maxTeamSize = Number(config?.max_team_size ?? 4);
+  const remainingParticipants = Math.max(0, MAX_PARTICIPANT_CAPACITY - totalParticipants);
+  const capacityReached = totalParticipants >= MAX_PARTICIPANT_CAPACITY;
+
+  return {
+    total_teams: totalTeams,
+    total_participants: totalParticipants,
+    max_participants: MAX_PARTICIPANT_CAPACITY,
+    remaining_participants: remainingParticipants,
+    min_remaining_teams: capacityReached ? 0 : Math.ceil(remainingParticipants / maxTeamSize),
+    max_remaining_teams: capacityReached ? 0 : remainingParticipants,
+    final_team_grace_active:
+      totalParticipants >= MAX_PARTICIPANT_CAPACITY - 3 &&
+      totalParticipants < MAX_PARTICIPANT_CAPACITY,
+    capacity_reached: capacityReached,
+    registration_open: Boolean(config?.registration_open ?? true),
+    registration_closes_at: String(
+      config?.registration_closes_at ?? '2027-01-05T23:59:59+05:30'
+    ),
+  };
+}
+
 export async function checkRegistrationAvailability(params: {
   teamName?: string;
   usernames?: string[];
@@ -143,6 +237,36 @@ export async function initTeamRegistration(input: InitRegistrationInput) {
   const maxSize = Number(config.max_team_size ?? 4);
   if (teamSize < minSize || teamSize > maxSize) {
     throw new Error(`Team size must be between ${minSize} and ${maxSize} participants`);
+  }
+
+  // Enforce 2,000-participant capacity with final-team grace (allow final team when active < 2,000)
+  const { data: capTeams, error: capErr } = await supabase
+    .from('teams')
+    .select('team_size, upload_status, created_at')
+    .neq('registration_status', 'rejected')
+    .in('upload_status', ['submitted', 'payment_pending', 'payment_verified', 'uploading']);
+
+  if (capErr) {
+    throw new Error(`Unable to verify event capacity: ${capErr.message}`);
+  }
+
+  const tenMinutesAgo = Date.now() - 10 * 60 * 1000;
+  const activeParticipantCount = (capTeams ?? [])
+    .filter(
+      (t) =>
+        t.upload_status !== 'uploading' ||
+        Date.parse(String(t.created_at ?? '')) >= tenMinutesAgo
+    )
+    .reduce((sum, t) => sum + Number(t.team_size ?? 0), 0);
+
+  const capacityCheck = evaluateParticipantCapacity({
+    currentParticipants: activeParticipantCount,
+    incomingTeamSize: teamSize,
+    maxParticipants: MAX_PARTICIPANT_CAPACITY,
+  });
+
+  if (!capacityCheck.allowed) {
+    throw new Error(capacityCheck.reason ?? 'Registration capacity reached');
   }
 
   const feePerParticipant = Number(config.fee_per_participant_inr ?? 250);

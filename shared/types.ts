@@ -16,6 +16,19 @@ export type EmailDeliveryStatus = 'pending' | 'email_sent' | 'email_failed';
 export type PlatformProvisioningStatus = 'platform_account_pending' | 'platform_account_provisioned';
 export type AdminRole = 'super_admin' | 'admin' | 'reviewer';
 
+export interface PublicRegistrationStats {
+  total_teams: number;
+  total_participants: number;
+  max_participants: number;
+  remaining_participants: number;
+  min_remaining_teams: number;
+  max_remaining_teams: number;
+  final_team_grace_active: boolean;
+  capacity_reached: boolean;
+  registration_open: boolean;
+  registration_closes_at: string;
+}
+
 export interface EventConfig {
   id: string;
   event_name: string;

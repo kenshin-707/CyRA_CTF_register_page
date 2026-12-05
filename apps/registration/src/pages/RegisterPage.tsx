@@ -1,7 +1,13 @@
-import type { EventConfig } from '../lib/types';
+import type { EventConfig, PublicRegistrationStats } from '../lib/types';
 import { RegistrationWizard } from '../registration/RegistrationWizard';
 
-export function RegisterPage({ config }: { config: EventConfig }) {
+export function RegisterPage({
+  config,
+  stats,
+}: {
+  config: EventConfig;
+  stats: PublicRegistrationStats | null;
+}) {
   return (
     <div className="relative z-20 mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:px-8">
       <div className="mb-8">
@@ -16,7 +22,7 @@ export function RegisterPage({ config }: { config: EventConfig }) {
         </p>
       </div>
 
-      <RegistrationWizard config={config} />
+      <RegistrationWizard config={config} stats={stats} />
     </div>
   );
 }

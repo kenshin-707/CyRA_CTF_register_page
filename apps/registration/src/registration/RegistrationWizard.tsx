@@ -24,6 +24,7 @@ import { isSupabaseConfigured } from '../lib/supabase';
 import type {
   EventConfig,
   ParticipantFormInput,
+  PublicRegistrationStats,
   RegistrationConfirmation,
   TeamCategory,
 } from '../lib/types';
@@ -35,6 +36,7 @@ import { validateParticipantsStep, validatePaymentStep } from './validation';
 
 interface RegistrationWizardProps {
   config: EventConfig;
+  stats?: PublicRegistrationStats | null;
 }
 
 const STEPS = [
@@ -59,7 +61,7 @@ function makeEmptyParticipant(isLeader: boolean, defaultCollege: string): Partic
 const INPUT_CLASS =
   'mt-1.5 w-full rounded-lg border border-slate-300/80 bg-white/85 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 transition-colors duration-150 focus:border-[#C80858] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C80858]/20 dark:border-white/15 dark:bg-[#0B0A12]/80 dark:text-[#F5F1FF] dark:placeholder:text-[#8E8A9E] dark:focus:border-[#E11D6D] dark:focus:bg-[#0B0A12]/95 dark:focus:ring-[#E11D6D]/25';
 
-export function RegistrationWizard({ config }: RegistrationWizardProps) {
+export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [teamCategory, setTeamCategory] = useState<TeamCategory>('external');
   const [teamName, setTeamName] = useState('');
@@ -82,8 +84,10 @@ export function RegistrationWizard({ config }: RegistrationWizardProps) {
 
   const calculatedTotal = useMemo(() => calculateRegistrationFee(teamSize), [teamSize]);
 
-  const isClosed =
-    !config.registration_open || Date.now() > Date.parse(config.registration_closes_at);
+  const isCapacityFull = Boolean(stats?.capacity_reached);
+  const isFinalTeamGrace = Boolean(stats?.final_team_grace_active);
+  const isDeadlinePassed = Date.now() > Date.parse(config.registration_closes_at);
+  const isClosed = !config.registration_open || isDeadlinePassed || isCapacityFull;
 
   const handleCategoryChange = (cat: TeamCategory) => {
     setTeamCategory(cat);
@@ -350,7 +354,22 @@ export function RegistrationWizard({ config }: RegistrationWizardProps) {
       {isClosed && (
         <div className="flex items-center gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-300">
           <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.5} />
-          <span>Registration for CyRA CTF 1.0 is closed</span>
+          <span>
+            {isCapacityFull
+              ? 'Registration capacity of 2,000+ participants has been reached. Registration for CyRA CTF 1.0 is now closed.'
+              : 'Registration for CyRA CTF 1.0 is closed'}
+          </span>
+        </div>
+      )}
+
+      {!isClosed && isFinalTeamGrace && stats && (
+        <div className="flex items-center gap-3 rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-200">
+          <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.5} />
+          <span>
+            Final registration slot open ({stats.total_participants.toLocaleString()} /{' '}
+            {stats.max_participants.toLocaleString()} participants registered): one last team (1–4
+            members) may still complete registration before closing.
+          </span>
         </div>
       )}
 

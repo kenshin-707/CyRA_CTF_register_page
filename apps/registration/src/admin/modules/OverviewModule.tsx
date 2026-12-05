@@ -6,19 +6,30 @@ import {
   FolderLock,
   KeyRound,
   Mail,
+  Power,
   Users,
   XCircle,
 } from 'lucide-react';
+import { MAX_PARTICIPANT_CAPACITY } from '../../lib/constants';
 import type { CredentialStatusRecord, TeamRecord } from '../../lib/types';
 import { StatusBadge } from '../components/StatusBadge';
 
 export function OverviewModule({
   teams,
   credentials,
+  registrationOpen,
+  togglingRegistration,
+  onToggleRegistration,
 }: {
   teams: TeamRecord[];
   credentials: CredentialStatusRecord[];
+  registrationOpen: boolean | null;
+  togglingRegistration: boolean;
+  onToggleRegistration: () => void;
 }) {
+  const activeTeams = teams.filter((t) => t.registration_status !== 'rejected');
+  const activeParticipants = activeTeams.reduce((s, t) => s + t.team_size, 0);
+  const remainingSlots = Math.max(0, MAX_PARTICIPANT_CAPACITY - activeParticipants);
   const totalTeams = teams.length;
   const totalParticipants = teams.reduce((s, t) => s + t.team_size, 0);
   const internalTeams = teams.filter((t) => t.team_category === 'internal').length;
@@ -52,11 +63,46 @@ export function OverviewModule({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="font-orbitron text-xl font-bold text-white">Dashboard Overview</h2>
-        <p className="text-xs text-[#BCAEFF]">
-          Live operational summary across Supabase registrations, Google Drive documents, credentials, and Resend delivery.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 className="font-orbitron text-xl font-bold text-white">Dashboard Overview</h2>
+          <p className="text-xs text-[#BCAEFF]">
+            Live operational summary across Supabase registrations, Google Drive documents, credentials, and Resend delivery.
+          </p>
+        </div>
+
+        {registrationOpen !== null && (
+          <div className="admin-panel flex items-center gap-3 rounded-2xl px-4 py-2.5 text-xs">
+            <div>
+              <div className="font-mono text-[10px] uppercase text-[#BCAEFF]">
+                Capacity: {activeParticipants.toLocaleString()} / {MAX_PARTICIPANT_CAPACITY.toLocaleString()} ({remainingSlots.toLocaleString()} left)
+              </div>
+              <div className="font-semibold text-white">
+                Public Portal:{' '}
+                <span className={registrationOpen ? 'text-emerald-300' : 'text-rose-300'}>
+                  {registrationOpen ? 'OPEN' : 'CLOSED'}
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={togglingRegistration}
+              onClick={onToggleRegistration}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 font-orbitron text-[11px] font-bold uppercase text-white transition disabled:opacity-50 ${
+                registrationOpen
+                  ? 'bg-rose-600 hover:bg-rose-700'
+                  : 'bg-emerald-600 hover:bg-emerald-700'
+              }`}
+            >
+              <Power className="h-3.5 w-3.5" />
+              {togglingRegistration
+                ? 'Updating...'
+                : registrationOpen
+                  ? 'Close Registration'
+                  : 'Open Registration'}
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-5">

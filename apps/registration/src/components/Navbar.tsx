@@ -1,15 +1,14 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Menu, Moon, Sparkles, Sun, UserPlus, X } from 'lucide-react';
+import { Menu, Moon, Sun, UserPlus, X } from 'lucide-react';
 import type { ThemeMode } from '../hooks/useTheme';
 
 interface NavbarProps {
   theme: ThemeMode;
   onToggleTheme: () => void;
-  onReplayIntro: () => void;
 }
 
-export function Navbar({ theme, onToggleTheme, onReplayIntro }: NavbarProps) {
+export function Navbar({ theme, onToggleTheme }: NavbarProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
 
@@ -78,16 +77,6 @@ export function Navbar({ theme, onToggleTheme, onReplayIntro }: NavbarProps) {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={onReplayIntro}
-            title="Replay Calligraphy Intro"
-            className="hidden items-center gap-1.5 rounded-lg border border-indigo-brand/25 px-3 py-1.5 text-xs font-medium text-deep-violet transition hover:border-raspberry hover:bg-raspberry/10 hover:text-raspberry focus:outline-none focus:ring-2 focus:ring-raspberry/40 dark:border-dark-primary/30 dark:text-dark-lavender dark:hover:border-raspberry-bright dark:hover:bg-raspberry/15 dark:hover:text-raspberry-rose sm:inline-flex"
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            Intro
-          </button>
-
-          <button
-            type="button"
             onClick={onToggleTheme}
             aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
             className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-indigo-brand/25 bg-pale-sky/60 text-deep-violet transition hover:border-raspberry hover:text-raspberry focus:outline-none focus:ring-2 focus:ring-raspberry/40 dark:border-dark-primary/30 dark:bg-dark-secondary dark:text-sakura-pink dark:hover:border-raspberry-bright dark:hover:text-raspberry-rose"
@@ -151,16 +140,6 @@ export function Navbar({ theme, onToggleTheme, onReplayIntro }: NavbarProps) {
             >
               Register
             </Link>
-            <button
-              type="button"
-              onClick={() => {
-                setMobileOpen(false);
-                onReplayIntro();
-              }}
-              className="rounded-lg px-3 py-2 text-left text-sm font-medium text-deep-violet hover:text-raspberry dark:text-dark-lavender"
-            >
-              Replay Calligraphy Intro
-            </button>
           </div>
         </div>
       )}

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import { getSupabaseAdmin } from '../config/supabase.js';
+import { recordAdminAuditLog } from '../security/audit.js';
 import { requireAdmin } from '../security/auth.js';
 import { reviewTeamPaymentAndRegistration } from '../services/adminReviewService.js';
 import {
@@ -14,6 +15,61 @@ import {
 import { healthCheckAppsScript } from '../services/googleAppsScriptService.js';
 
 export const adminRouter = Router();
+
+adminRouter.post(
+  '/event-config/toggle-registration',
+  requireAdmin(['super_admin', 'admin']),
+  async (req, res, next) => {
+    try {
+      const body = z
+        .object({
+          registrationOpen: z.boolean(),
+        })
+        .parse(req.body ?? {});
+
+      const supabase = getSupabaseAdmin();
+      const { data: cfg, error: cfgErr } = await supabase
+        .from('event_config')
+        .select('id, registration_open')
+        .limit(1)
+        .maybeSingle();
+
+      if (cfgErr || !cfg) {
+        res.status(404).json({ error: 'Event configuration record not found' });
+        return;
+      }
+
+      const { data: updated, error: updErr } = await supabase
+        .from('event_config')
+        .update({ registration_open: body.registrationOpen })
+        .eq('id', cfg.id)
+        .select('*')
+        .single();
+
+      if (updErr || !updated) {
+        throw new Error(`Failed to toggle registration status: ${updErr?.message ?? 'Unknown'}`);
+      }
+
+      await recordAdminAuditLog({
+        actorId: req.admin!.id,
+        actorEmail: req.admin!.email,
+        action: 'event_config.registration_toggled',
+        targetType: 'event_config',
+        targetId: String(cfg.id),
+        details: {
+          previous_registration_open: cfg.registration_open,
+          registration_open: body.registrationOpen,
+        },
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent'),
+      });
+
+      res.json({ config: updated });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
 
 const uploadMiddleware = multer({
   storage: multer.memoryStorage(),

@@ -11,6 +11,7 @@ import {
   LogOut,
   Mail,
   Menu,
+  Power,
   RefreshCw,
   Settings,
   Sliders,
@@ -37,17 +38,23 @@ const NAV_ITEMS = [
 export function AdminShell({
   admin,
   loading,
+  registrationOpen,
+  togglingRegistration,
   banner,
   onDismissBanner,
   onRefresh,
+  onToggleRegistration,
   onSignedOut,
   children,
 }: {
   admin: AdminUserRecord;
   loading: boolean;
+  registrationOpen: boolean | null;
+  togglingRegistration: boolean;
   banner: { type: 'ok' | 'err'; text: string } | null;
   onDismissBanner: () => void;
   onRefresh: () => void;
+  onToggleRegistration: () => void;
   onSignedOut: () => void;
   children: ReactNode;
 }) {
@@ -143,15 +150,44 @@ export function AdminShell({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onRefresh}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#8B75FF]/35 px-3 py-1.5 text-xs font-semibold text-[#BCAEFF] hover:border-[#FF9FCA] hover:text-[#FF9FCA]"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Sync Data
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            {registrationOpen !== null && (
+              <button
+                type="button"
+                disabled={togglingRegistration}
+                onClick={onToggleRegistration}
+                title={
+                  registrationOpen
+                    ? 'Click to close public registration'
+                    : 'Click to open public registration'
+                }
+                className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-bold transition disabled:opacity-50 ${
+                  registrationOpen
+                    ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                    : 'border-rose-500/45 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25'
+                }`}
+              >
+                <Power className="h-3.5 w-3.5" />
+                <span>
+                  {togglingRegistration
+                    ? 'Updating...'
+                    : registrationOpen
+                      ? 'Registration: OPEN (Click to Close)'
+                      : 'Registration: CLOSED (Click to Open)'}
+                </span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={onRefresh}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#8B75FF]/35 px-3 py-1.5 text-xs font-semibold text-[#BCAEFF] hover:border-[#FF9FCA] hover:text-[#FF9FCA]"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              Sync Data
+            </button>
+          </div>
         </header>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8">

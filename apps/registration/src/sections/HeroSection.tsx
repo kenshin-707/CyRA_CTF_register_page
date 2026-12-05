@@ -2,9 +2,51 @@ import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowRight, Compass, ShieldAlert, Terminal } from 'lucide-react';
 import { useReducedMotion } from '../hooks/useReducedMotion';
+import { MAX_PARTICIPANT_CAPACITY } from '../lib/constants';
+import type { EventConfig, PublicRegistrationStats } from '../lib/types';
 
-export function HeroSection() {
+export function HeroSection({
+  config,
+  stats,
+}: {
+  config: EventConfig;
+  stats: PublicRegistrationStats | null;
+}) {
   const reducedMotion = useReducedMotion();
+
+  const totalTeams = stats?.total_teams ?? 0;
+  const totalParticipants = stats?.total_participants ?? 0;
+  const maxParticipants = stats?.max_participants ?? MAX_PARTICIPANT_CAPACITY;
+  const remainingParticipants =
+    stats?.remaining_participants ?? Math.max(0, maxParticipants - totalParticipants);
+  const minRemainingTeams =
+    stats?.min_remaining_teams ?? Math.ceil(remainingParticipants / (config.max_team_size || 4));
+  const maxRemainingTeams = stats?.max_remaining_teams ?? remainingParticipants;
+  const capacityReached = stats?.capacity_reached ?? totalParticipants >= maxParticipants;
+  const finalTeamGraceActive =
+    stats?.final_team_grace_active ??
+    (totalParticipants >= maxParticipants - 3 && totalParticipants < maxParticipants);
+
+  const isDeadlinePassed = Date.now() > Date.parse(config.registration_closes_at);
+  const isClosed = !config.registration_open || isDeadlinePassed || capacityReached;
+
+  const statusBadge = capacityReached
+    ? 'STATUS: FULL (2,000+ CAP)'
+    : !config.registration_open || isDeadlinePassed
+      ? 'STATUS: CLOSED'
+      : finalTeamGraceActive
+        ? 'STATUS: FINAL TEAM SLOT'
+        : 'STATUS: ENLISTING';
+
+  const teamAvailabilityText = isClosed
+    ? '0 teams (Registration Closed)'
+    : finalTeamGraceActive
+      ? '1 final team (1–4 members)'
+      : minRemainingTeams === maxRemainingTeams
+        ? `${maxRemainingTeams.toLocaleString()} team(s)`
+        : `${minRemainingTeams.toLocaleString()} – ${maxRemainingTeams.toLocaleString()} teams`;
+
+  const capacityPercent = Math.min(100, Math.round((totalParticipants / maxParticipants) * 100));
 
   return (
     <section className="relative overflow-hidden border-b border-indigo-brand/15 pb-20 pt-14 dark:border-dark-primary/20 sm:pb-28 sm:pt-20">
@@ -54,7 +96,7 @@ export function HeroSection() {
                 to="/register"
                 className="group inline-flex items-center gap-2.5 rounded-xl bg-indigo-brand px-7 py-3.5 font-orbitron text-sm font-bold uppercase tracking-wider text-white shadow-cyber-glow transition hover:-translate-y-0.5 hover:bg-raspberry hover:shadow-raspberry-glow focus:outline-none focus:ring-2 focus:ring-raspberry/50 dark:bg-indigo-brand dark:hover:bg-raspberry-bright dark:hover:shadow-raspberry-dark-glow"
               >
-                Register Now
+                {isClosed ? 'Registration Closed' : 'Register Now'}
                 <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
               </Link>
 
@@ -68,7 +110,7 @@ export function HeroSection() {
             </div>
           </motion.div>
 
-          {/* Cybersecurity HUD Telemetry Card */}
+          {/* Live Registration Status HUD Card */}
           <motion.div
             initial={reducedMotion ? false : { opacity: 0, scale: 0.96 }}
             animate={{ opacity: 1, scale: 1 }}
@@ -76,38 +118,82 @@ export function HeroSection() {
             className="lg:col-span-5"
           >
             <div className="glass-panel relative overflow-hidden rounded-2xl p-6 shadow-sakura-glow transition duration-300 hover:border-raspberry/45 hover:shadow-raspberry-glow dark:hover:border-raspberry-bright/50 dark:hover:shadow-raspberry-dark-glow">
-              <div className="flex items-center justify-between border-b border-indigo-brand/15 pb-3 dark:border-dark-primary/25">
+              <div className="flex items-center justify-between gap-2 border-b border-indigo-brand/15 pb-3 dark:border-dark-primary/25">
                 <div className="flex items-center gap-2 font-orbitron text-xs font-bold uppercase tracking-widest text-indigo-brand dark:text-dark-lavender">
                   <Terminal className="h-4 w-4 text-raspberry dark:text-raspberry-rose" />
-                  CYRA-NODE // JAN 2027
+                  LIVE_REGISTRATION // 2027
                 </div>
-                <span className="rounded border border-raspberry/35 bg-raspberry/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-raspberry dark:border-raspberry-bright/45 dark:bg-raspberry/20 dark:text-raspberry-rose">
-                  STATUS: ENLISTING
+                <span
+                  className={`rounded border px-2.5 py-0.5 font-mono text-[11px] font-semibold ${
+                    isClosed
+                      ? 'border-rose-500/40 bg-rose-500/15 text-rose-600 dark:text-rose-300'
+                      : finalTeamGraceActive
+                        ? 'border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                        : 'border-raspberry/35 bg-raspberry/10 text-raspberry dark:border-raspberry-bright/45 dark:bg-raspberry/20 dark:text-raspberry-rose'
+                  }`}
+                >
+                  {statusBadge}
                 </span>
               </div>
 
               <div className="mt-5 space-y-3 font-mono text-xs sm:text-sm">
                 <div className="flex justify-between rounded-lg bg-pale-sky/55 px-3.5 py-2.5 dark:bg-dark-bg/70">
-                  <span className="text-deep-violet/75 dark:text-dark-lavender">HOST_INSTITUTION</span>
-                  <span className="text-right font-semibold text-deep-violet dark:text-dark-text">Sree Sakthi Eng. College</span>
+                  <span className="text-deep-violet/75 dark:text-dark-lavender">TEAMS_REGISTERED</span>
+                  <span className="font-bold tabular-nums text-deep-violet dark:text-dark-text">
+                    {totalTeams.toLocaleString()}
+                  </span>
                 </div>
                 <div className="flex justify-between rounded-lg bg-pale-sky/55 px-3.5 py-2.5 dark:bg-dark-bg/70">
-                  <span className="text-deep-violet/75 dark:text-dark-lavender">PRIZE_POOL</span>
-                  <span className="font-bold text-raspberry dark:text-raspberry-rose">₹2,00,000+</span>
+                  <span className="text-deep-violet/75 dark:text-dark-lavender">PARTICIPANTS</span>
+                  <span className="font-bold tabular-nums text-raspberry dark:text-raspberry-rose">
+                    {totalParticipants.toLocaleString()} / {maxParticipants.toLocaleString()}
+                  </span>
                 </div>
                 <div className="flex justify-between rounded-lg bg-pale-sky/55 px-3.5 py-2.5 dark:bg-dark-bg/70">
-                  <span className="text-deep-violet/75 dark:text-dark-lavender">SQUAD_SIZE</span>
-                  <span className="font-semibold text-deep-violet dark:text-dark-text">1 – 4 Operatives</span>
+                  <span className="text-deep-violet/75 dark:text-dark-lavender">REMAINING_SEATS</span>
+                  <span className="font-semibold tabular-nums text-deep-violet dark:text-dark-text">
+                    {isClosed ? '0 seats left' : `${remainingParticipants.toLocaleString()} seats left`}
+                  </span>
                 </div>
                 <div className="flex justify-between rounded-lg bg-pale-sky/55 px-3.5 py-2.5 dark:bg-dark-bg/70">
-                  <span className="text-deep-violet/75 dark:text-dark-lavender">ENTRY_FEE</span>
-                  <span className="font-semibold text-deep-violet dark:text-dark-text">₹250 / participant</span>
+                  <span className="text-deep-violet/75 dark:text-dark-lavender">TEAM_AVAILABILITY</span>
+                  <span className="text-right font-semibold tabular-nums text-deep-violet dark:text-dark-text">
+                    {teamAvailabilityText}
+                  </span>
                 </div>
               </div>
 
-              <div className="mt-5 flex items-center gap-2.5 rounded-xl border border-raspberry/30 bg-raspberry/10 px-3.5 py-2.5 text-xs font-medium text-deep-violet dark:border-raspberry-bright/40 dark:bg-raspberry/15 dark:text-dark-text">
+              {/* Capacity Progress Bar */}
+              <div className="mt-4">
+                <div className="flex justify-between font-mono text-[11px] text-deep-violet/70 dark:text-dark-lavender/80">
+                  <span>CAPACITY_UTILIZATION</span>
+                  <span>{capacityPercent}%</span>
+                </div>
+                <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-indigo-brand/15 dark:bg-dark-bg">
+                  <div
+                    className={`h-full rounded-full transition-all duration-500 ${
+                      isClosed
+                        ? 'bg-rose-500'
+                        : finalTeamGraceActive
+                          ? 'bg-amber-500'
+                          : 'bg-gradient-to-r from-indigo-brand to-raspberry'
+                    }`}
+                    style={{ width: `${capacityPercent}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="mt-4 flex items-center gap-2.5 rounded-xl border border-raspberry/30 bg-raspberry/10 px-3.5 py-2.5 text-xs font-medium text-deep-violet dark:border-raspberry-bright/40 dark:bg-raspberry/15 dark:text-dark-text">
                 <ShieldAlert className="h-4 w-4 shrink-0 text-raspberry dark:text-raspberry-rose" />
-                <span>Dedicated Internal &amp; External competition tracks and awards.</span>
+                <span>
+                  {capacityReached
+                    ? '2,000+ participant cap reached. Registration is closed.'
+                    : !config.registration_open
+                      ? 'Registration is currently closed by the organizers.'
+                      : finalTeamGraceActive
+                        ? 'Final slot active: 1 last team (1–4 members) may exceed the 2,000 limit.'
+                        : `${remainingParticipants.toLocaleString()} participant spots remaining (1–4 members per team).`}
+                </span>
               </div>
             </div>
           </motion.div>

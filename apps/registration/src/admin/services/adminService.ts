@@ -245,6 +245,24 @@ export async function updateEventConfig(id: string, patch: Partial<EventConfig>)
   return data as EventConfig;
 }
 
+export async function toggleRegistrationOpen(registrationOpen: boolean): Promise<EventConfig> {
+  const token = await getAccessToken();
+  const res = await fetch(apiUrl('/api/admin/event-config/toggle-registration'), {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ registrationOpen }),
+  });
+
+  const data = (await res.json()) as { config?: EventConfig; error?: string };
+  if (!res.ok || !data.config) {
+    throw new Error(data.error || 'Failed to toggle registration status');
+  }
+  return data.config;
+}
+
 export async function fetchCredentialStatuses(
   category?: TeamCategory
 ): Promise<CredentialStatusRecord[]> {

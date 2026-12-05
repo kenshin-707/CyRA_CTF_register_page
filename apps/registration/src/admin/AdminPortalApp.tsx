@@ -22,7 +22,9 @@ import { RegistrationsModule } from './modules/RegistrationsModule';
 import {
   fetchAllTeamsWithDetails,
   fetchCredentialStatuses,
+  fetchEventConfig,
   getCurrentAdminProfile,
+  toggleRegistrationOpen,
 } from './services/adminService';
 
 export function AdminPortalApp() {
@@ -31,6 +33,8 @@ export function AdminPortalApp() {
   const [checkingSession, setCheckingSession] = useState(isSupabaseConfigured);
   const [teams, setTeams] = useState<TeamRecord[]>([]);
   const [credentials, setCredentials] = useState<CredentialStatusRecord[]>([]);
+  const [registrationOpen, setRegistrationOpen] = useState<boolean | null>(null);
+  const [togglingRegistration, setTogglingRegistration] = useState(false);
   const [loading, setLoading] = useState(false);
   const [banner, setBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -56,8 +60,14 @@ export function AdminPortalApp() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const teamsData = await fetchAllTeamsWithDetails();
+      const [teamsData, cfgData] = await Promise.all([
+        fetchAllTeamsWithDetails(),
+        fetchEventConfig().catch(() => null),
+      ]);
       setTeams(teamsData);
+      if (cfgData) {
+        setRegistrationOpen(cfgData.registration_open);
+      }
 
       try {
         const credsData = await fetchCredentialStatuses();
@@ -98,6 +108,24 @@ export function AdminPortalApp() {
     };
   }, []);
 
+  const handleToggleRegistration = useCallback(async () => {
+    if (registrationOpen === null) return;
+    const nextState = !registrationOpen;
+    setTogglingRegistration(true);
+    try {
+      const updated = await toggleRegistrationOpen(nextState);
+      setRegistrationOpen(updated.registration_open);
+      notify(
+        'ok',
+        `Public registration is now ${updated.registration_open ? 'OPEN' : 'CLOSED'}.`
+      );
+    } catch (err) {
+      notify('err', err instanceof Error ? err.message : 'Unable to toggle registration');
+    } finally {
+      setTogglingRegistration(false);
+    }
+  }, [registrationOpen, notify]);
+
   useEffect(() => {
     if (admin) {
       void loadData();
@@ -129,9 +157,12 @@ export function AdminPortalApp() {
     <AdminShell
       admin={admin}
       loading={loading}
+      registrationOpen={registrationOpen}
+      togglingRegistration={togglingRegistration}
       banner={banner}
       onDismissBanner={() => setBanner(null)}
       onRefresh={() => void loadData()}
+      onToggleRegistration={() => void handleToggleRegistration()}
       onSignedOut={() => {
         setAdmin(null);
         setTeams([]);
@@ -141,7 +172,18 @@ export function AdminPortalApp() {
     >
       <Routes>
         <Route index element={<Navigate to="/k3nsh1n/dashboard" replace />} />
-        <Route path="dashboard" element={<OverviewModule teams={teams} credentials={credentials} />} />
+        <Route
+          path="dashboard"
+          element={
+            <OverviewModule
+              teams={teams}
+              credentials={credentials}
+              registrationOpen={registrationOpen}
+              togglingRegistration={togglingRegistration}
+              onToggleRegistration={() => void handleToggleRegistration()}
+            />
+          }
+        />
         <Route
           path="teams"
           element={<RegistrationsModule teams={teams} onReload={loadData} onNotice={notify} />}

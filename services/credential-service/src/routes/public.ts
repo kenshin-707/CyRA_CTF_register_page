@@ -4,11 +4,22 @@ import { z } from 'zod';
 import {
   checkRegistrationAvailability,
   finalizeTeamRegistration,
+  getPublicRegistrationStats,
   initTeamRegistration,
   uploadTeamDocument,
 } from '../services/registrationService.js';
 
 export const publicRouter = Router();
+
+publicRouter.get('/stats', async (_req, res, next) => {
+  try {
+    const stats = await getPublicRegistrationStats();
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(stats);
+  } catch (err) {
+    next(err);
+  }
+});
 
 const uploadMiddleware = multer({
   storage: multer.memoryStorage(),
@@ -68,7 +79,7 @@ publicRouter.post('/registrations/init', async (req, res, next) => {
   } catch (err) {
     if (
       err instanceof Error &&
-      /(already registered|already been submitted|closed|between|leader|duplicate|missing)/i.test(
+      /(already registered|already been submitted|closed|between|leader|duplicate|missing|capacity)/i.test(
         err.message
       )
     ) {

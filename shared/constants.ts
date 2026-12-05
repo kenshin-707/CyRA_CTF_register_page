@@ -3,6 +3,7 @@ import type { EventConfig } from './types';
 export const FEE_PER_PARTICIPANT_INR = 250;
 export const MIN_TEAM_SIZE = 1;
 export const MAX_TEAM_SIZE = 4;
+export const MAX_PARTICIPANT_CAPACITY = 2000;
 
 export const HOST_COLLEGE_NAME = 'Sree Sakthi Engineering College';
 
