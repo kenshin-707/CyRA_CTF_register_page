@@ -197,18 +197,6 @@ export interface CredentialStatusRecord {
   };
 }
 
-export interface InternalAwardRecord {
-  id: string;
-  award_title: string;
-  award_description: string | null;
-  rank_position: number | null;
-  prize_details: string | null;
-  team_id: string | null;
-  participant_id: string | null;
-  awarded_at: string | null;
-  created_at: string;
-}
-
 export interface RegistrationHistoryRecord {
   id: string;
   team_id: string;

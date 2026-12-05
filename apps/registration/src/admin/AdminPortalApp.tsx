@@ -4,7 +4,6 @@ import { Loader2 } from 'lucide-react';
 import type {
   AdminUserRecord,
   CredentialStatusRecord,
-  InternalAwardRecord,
   TeamRecord,
 } from '../lib/types';
 import { isSupabaseConfigured } from '../lib/supabase';
@@ -23,7 +22,6 @@ import { RegistrationsModule } from './modules/RegistrationsModule';
 import {
   fetchAllTeamsWithDetails,
   fetchCredentialStatuses,
-  fetchInternalAwards,
   getCurrentAdminProfile,
 } from './services/adminService';
 
@@ -33,7 +31,6 @@ export function AdminPortalApp() {
   const [checkingSession, setCheckingSession] = useState(isSupabaseConfigured);
   const [teams, setTeams] = useState<TeamRecord[]>([]);
   const [credentials, setCredentials] = useState<CredentialStatusRecord[]>([]);
-  const [internalAwards, setInternalAwards] = useState<InternalAwardRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [banner, setBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -59,12 +56,8 @@ export function AdminPortalApp() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [teamsData, awardsData] = await Promise.all([
-        fetchAllTeamsWithDetails(),
-        fetchInternalAwards(),
-      ]);
+      const teamsData = await fetchAllTeamsWithDetails();
       setTeams(teamsData);
-      setInternalAwards(awardsData);
 
       try {
         const credsData = await fetchCredentialStatuses();
@@ -155,27 +148,11 @@ export function AdminPortalApp() {
         />
         <Route
           path="internal-participants"
-          element={
-            <ParticipantsModule
-              category="internal"
-              teams={teams}
-              internalAwards={internalAwards}
-              onReload={loadData}
-              onNotice={notify}
-            />
-          }
+          element={<ParticipantsModule category="internal" teams={teams} />}
         />
         <Route
           path="external-participants"
-          element={
-            <ParticipantsModule
-              category="external"
-              teams={teams}
-              internalAwards={internalAwards}
-              onReload={loadData}
-              onNotice={notify}
-            />
-          }
+          element={<ParticipantsModule category="external" teams={teams} />}
         />
         <Route
           path="payments"

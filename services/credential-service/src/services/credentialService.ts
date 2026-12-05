@@ -37,7 +37,7 @@ export async function generateCredentialsForApprovedParticipants(
       id,
       team_id,
       ctf_username,
-      teams!inner ( id, registration_status, payment_status )
+      teams!participants_team_id_fkey!inner ( id, registration_status, payment_status )
     `
     )
     .eq('teams.registration_status', 'approved')

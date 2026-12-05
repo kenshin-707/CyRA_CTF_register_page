@@ -15,6 +15,8 @@ psql "$DATABASE_URL" -f supabase/migrations/0003_storage_buckets.sql
 psql "$DATABASE_URL" -f supabase/migrations/0004_remove_scoreboard.sql
 psql "$DATABASE_URL" -f supabase/migrations/0005_email_queue.sql
 psql "$DATABASE_URL" -f supabase/migrations/0006_google_drive_documents.sql
+psql "$DATABASE_URL" -f supabase/migrations/0007_remove_internal_awards.sql
+psql "$DATABASE_URL" -f supabase/migrations/0008_schema_grants.sql
 psql "$DATABASE_URL" -f supabase/seed/0001_event_config.sql
 ```
 

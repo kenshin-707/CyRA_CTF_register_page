@@ -1,27 +1,17 @@
 import { useMemo, useState } from 'react';
-import { Award, Download, Search } from 'lucide-react';
-import type { InternalAwardRecord, TeamCategory, TeamRecord } from '../../lib/types';
+import { Download, Search } from 'lucide-react';
+import type { TeamCategory, TeamRecord } from '../../lib/types';
 import { StatusBadge } from '../components/StatusBadge';
-import { createInternalAward, exportRegistrationsToCsv } from '../services/adminService';
+import { exportRegistrationsToCsv } from '../services/adminService';
 
 export function ParticipantsModule({
   category,
   teams,
-  internalAwards,
-  onReload,
-  onNotice,
 }: {
   category: TeamCategory;
   teams: TeamRecord[];
-  internalAwards: InternalAwardRecord[];
-  onReload: () => Promise<void>;
-  onNotice: (type: 'ok' | 'err', text: string) => void;
 }) {
   const [query, setQuery] = useState('');
-  const [awardTitle, setAwardTitle] = useState('');
-  const [awardPrize, setAwardPrize] = useState('');
-  const [awardTeamId, setAwardTeamId] = useState('');
-  const [busy, setBusy] = useState(false);
 
   const scopedTeams = useMemo(
     () => teams.filter((t) => t.team_category === category),
@@ -50,27 +40,6 @@ export function ParticipantsModule({
       );
   }, [scopedTeams, query]);
 
-  const handleAddAward = async () => {
-    if (!awardTitle.trim()) return;
-    setBusy(true);
-    try {
-      await createInternalAward({
-        award_title: awardTitle.trim(),
-        prize_details: awardPrize.trim(),
-        team_id: awardTeamId || null,
-      });
-      setAwardTitle('');
-      setAwardPrize('');
-      setAwardTeamId('');
-      onNotice('ok', 'Internal award saved.');
-      await onReload();
-    } catch (err) {
-      onNotice('err', err instanceof Error ? err.message : 'Unable to save internal award');
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -80,8 +49,8 @@ export function ParticipantsModule({
           </h2>
           <p className="text-xs text-[#BCAEFF]">
             {category === 'internal'
-              ? 'Sree Sakthi Engineering College participants and dedicated internal awards.'
-              : 'Inter-college external participants registered for CyRA CTF 1.0.'}
+              ? 'Registered Sree Sakthi Engineering College (Internal) participants.'
+              : 'Registered inter-college External participants for CyRA CTF 1.0.'}
           </p>
         </div>
 
@@ -149,64 +118,6 @@ export function ParticipantsModule({
           </tbody>
         </table>
       </div>
-
-      {category === 'internal' && (
-        <div className="admin-panel rounded-2xl p-5">
-          <div className="flex items-center gap-2 font-orbitron text-sm font-bold text-white">
-            <Award className="h-4 w-4 text-[#FF9FCA]" />
-            Dedicated Internal Awards
-          </div>
-          <div className="mt-4 grid gap-3 sm:grid-cols-4">
-            <input
-              type="text"
-              value={awardTitle}
-              onChange={(e) => setAwardTitle(e.target.value)}
-              placeholder="Award Title"
-              className="admin-input"
-            />
-            <input
-              type="text"
-              value={awardPrize}
-              onChange={(e) => setAwardPrize(e.target.value)}
-              placeholder="Prize / Trophy Details"
-              className="admin-input"
-            />
-            <select
-              value={awardTeamId}
-              onChange={(e) => setAwardTeamId(e.target.value)}
-              className="rounded-xl border border-[#8B75FF]/30 bg-[#090814] px-3 py-2 text-xs text-white"
-            >
-              <option value="">Assign Internal Team (optional)</option>
-              {scopedTeams.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.team_name} ({t.registration_reference})
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void handleAddAward()}
-              className="rounded-xl bg-[#5B3DF5] px-4 py-2 font-orbitron text-xs font-bold uppercase text-white hover:bg-[#8B75FF]"
-            >
-              Add Award
-            </button>
-          </div>
-          {internalAwards.length > 0 && (
-            <div className="mt-4 space-y-2 text-xs">
-              {internalAwards.map((aw) => (
-                <div
-                  key={aw.id}
-                  className="flex items-center justify-between rounded-xl border border-[#8B75FF]/15 bg-[#090814]/60 px-3.5 py-2"
-                >
-                  <span className="font-semibold text-white">{aw.award_title}</span>
-                  <span className="text-[#BCAEFF]">{aw.prize_details || 'Pending assignment'}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
     </div>
   );
 }

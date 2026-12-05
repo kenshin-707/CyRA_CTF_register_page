@@ -7,7 +7,6 @@ import type {
   DocumentVerificationStatus,
   EmailQueueSummary,
   EventConfig,
-  InternalAwardRecord,
   PaymentStatus,
   PlatformProvisioningStatus,
   RegistrationDocumentRecord,
@@ -69,7 +68,7 @@ export async function fetchAllTeamsWithDetails(): Promise<TeamRecord[]> {
     .select(
       `
       *,
-      participants (*),
+      participants!participants_team_id_fkey (*),
       payments (*),
       registration_documents (*)
     `
@@ -225,34 +224,6 @@ export async function reviewTeamPaymentAndRegistration(params: {
 
   const data = (await res.json()) as { error?: string };
   if (!res.ok) throw new Error(data.error || 'Failed to review team registration');
-}
-
-export async function fetchInternalAwards(): Promise<InternalAwardRecord[]> {
-  const supabase = getSupabaseClient();
-  const { data, error } = await supabase
-    .from('internal_awards')
-    .select('*')
-    .order('rank_position', { ascending: true });
-  if (error) throw new Error(error.message);
-  return (data ?? []) as InternalAwardRecord[];
-}
-
-export async function createInternalAward(input: {
-  award_title: string;
-  award_description?: string;
-  rank_position?: number | null;
-  prize_details?: string;
-  team_id?: string | null;
-}): Promise<void> {
-  const supabase = getSupabaseClient();
-  const { error } = await supabase.from('internal_awards').insert({
-    award_title: input.award_title,
-    award_description: input.award_description || null,
-    rank_position: input.rank_position ?? null,
-    prize_details: input.prize_details || null,
-    team_id: input.team_id || null,
-  });
-  if (error) throw new Error(error.message);
 }
 
 export async function fetchEventConfig(): Promise<EventConfig | null> {

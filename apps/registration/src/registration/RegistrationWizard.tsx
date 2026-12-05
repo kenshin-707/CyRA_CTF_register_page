@@ -447,7 +447,7 @@ export function RegistrationWizard({ config }: RegistrationWizardProps) {
                   </span>
                 </div>
                 <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-[#B8B4C8]">
-                  Participants from Sree Sakthi Engineering College with dedicated internal awards
+                  Participants from Sree Sakthi Engineering College (Internal classification)
                 </p>
               </button>
 
