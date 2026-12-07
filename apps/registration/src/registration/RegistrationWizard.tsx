@@ -62,7 +62,7 @@ function makeEmptyParticipant(isLeader: boolean, defaultCollege: string): Partic
 }
 
 const INPUT_CLASS =
-  'mt-1.5 w-full rounded-lg border border-slate-300/80 bg-white/85 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 transition-colors duration-150 focus:border-[#C80858] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C80858]/20 dark:border-white/15 dark:bg-[#0B0A12]/80 dark:text-[#F5F1FF] dark:placeholder:text-[#8E8A9E] dark:focus:border-[#E11D6D] dark:focus:bg-[#0B0A12]/95 dark:focus:ring-[#E11D6D]/25';
+  'mt-1.5 w-full rounded-lg border border-slate-300/80 bg-white/85 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 transition-colors duration-150 focus:border-[#C80858] focus:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C80858]/25 dark:border-white/15 dark:bg-[#0B0A12]/80 dark:text-[#F5F1FF] dark:placeholder:text-[#8E8A9E] dark:focus:border-[#E11D6D] dark:focus:bg-[#0B0A12]/95 dark:focus-visible:ring-[#E11D6D]/30';
 
 export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
@@ -373,7 +373,7 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
         <div className="mt-6">
           <Link
             to="/"
-            className="inline-flex h-10 items-center justify-center rounded-lg bg-[#C80858] px-5 text-sm font-medium text-white transition-colors duration-150 hover:bg-[#A60648] focus:outline-none focus:ring-2 focus:ring-[#C80858]/40 dark:bg-[#E11D6D] dark:hover:bg-[#C80858]"
+            className="inline-flex h-10 items-center justify-center rounded-lg bg-[#C80858] px-5 text-sm font-medium text-white transition-colors duration-150 hover:bg-[#A60648] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C80858]/40 dark:bg-[#E11D6D] dark:hover:bg-[#C80858]"
           >
             Return to homepage
           </Link>
@@ -478,8 +478,9 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
             <div className="grid gap-4 sm:grid-cols-2">
               <button
                 type="button"
+                aria-pressed={teamCategory === 'internal'}
                 onClick={() => handleCategoryChange('internal')}
-                className={`rounded-xl border p-4 text-left transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-[#C80858]/30 ${
+                className={`rounded-xl border p-4 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C80858]/30 ${
                   teamCategory === 'internal'
                     ? 'border-[#C80858] bg-[#C80858]/10 dark:border-[#E11D6D] dark:bg-[#E11D6D]/15'
                     : 'border-slate-200/80 bg-white/55 hover:border-slate-300 dark:border-white/10 dark:bg-[#181624]/60 dark:hover:border-white/20'
@@ -505,8 +506,9 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
 
               <button
                 type="button"
+                aria-pressed={teamCategory === 'external'}
                 onClick={() => handleCategoryChange('external')}
-                className={`rounded-xl border p-4 text-left transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-[#C80858]/30 ${
+                className={`rounded-xl border p-4 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C80858]/30 ${
                   teamCategory === 'external'
                     ? 'border-[#C80858] bg-[#C80858]/10 dark:border-[#E11D6D] dark:bg-[#E11D6D]/15'
                     : 'border-slate-200/80 bg-white/55 hover:border-slate-300 dark:border-white/10 dark:bg-[#181624]/60 dark:hover:border-white/20'
@@ -582,8 +584,9 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
                   <button
                     key={size}
                     type="button"
+                    aria-pressed={selected}
                     onClick={() => handleTeamSizeChange(size)}
-                    className={`rounded-xl border p-4 text-left transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-[#C80858]/30 ${
+                    className={`rounded-xl border p-4 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C80858]/30 ${
                       selected
                         ? 'border-[#C80858] bg-[#C80858]/10 dark:border-[#E11D6D] dark:bg-[#E11D6D]/15'
                         : 'border-slate-200/80 bg-white/55 hover:border-slate-300 dark:border-white/10 dark:bg-[#181624]/60 dark:hover:border-white/20'
@@ -722,7 +725,7 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
                       <label className="block text-sm font-medium text-slate-700 dark:text-[#B8B4C8]">
                         College ID image *
                       </label>
-                      <label className="mt-1.5 flex h-[42px] cursor-pointer items-center justify-between rounded-lg border border-dashed border-slate-300 bg-white px-3.5 text-xs text-slate-600 transition-colors duration-150 hover:border-[#C80858] dark:border-white/15 dark:bg-[#0B0A12] dark:text-[#B8B4C8] dark:hover:border-[#E11D6D]">
+                      <label className="mt-1.5 flex h-[42px] cursor-pointer items-center justify-between rounded-lg border border-dashed border-slate-300 bg-white px-3.5 text-xs text-slate-600 transition-colors duration-150 hover:border-[#C80858] focus-within:border-[#C80858] focus-within:ring-2 focus-within:ring-[#C80858]/25 dark:border-white/15 dark:bg-[#0B0A12] dark:text-[#B8B4C8] dark:hover:border-[#E11D6D] dark:focus-within:border-[#E11D6D] dark:focus-within:ring-[#E11D6D]/30">
                         <span className="flex items-center gap-2 truncate">
                           <ImagePlus
                             className="h-4 w-4 shrink-0 text-slate-500 dark:text-[#8E8A9E]"
@@ -815,7 +818,7 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
                       value={transactionId}
                       onChange={(e) => setTransactionId(e.target.value)}
                       placeholder="UPI or bank reference ID"
-                      className="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-10 pr-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors duration-150 focus:border-[#C80858] focus:outline-none focus:ring-2 focus:ring-[#C80858]/15 dark:border-white/10 dark:bg-[#0B0A12] dark:text-[#F5F1FF] dark:placeholder:text-[#6E6A80] dark:focus:border-[#E11D6D] dark:focus:ring-[#E11D6D]/20"
+                      className="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-10 pr-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors duration-150 focus:border-[#C80858] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C80858]/25 dark:border-white/10 dark:bg-[#0B0A12] dark:text-[#F5F1FF] dark:placeholder:text-[#6E6A80] dark:focus:border-[#E11D6D] dark:focus-visible:ring-[#E11D6D]/30"
                     />
                   </div>
                 </div>
@@ -824,7 +827,7 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
                   <label className="block text-sm font-medium text-slate-700 dark:text-[#B8B4C8]">
                     Transaction screenshot *
                   </label>
-                  <label className="mt-1.5 flex h-[44px] cursor-pointer items-center justify-between rounded-lg border border-dashed border-slate-300 bg-slate-50/70 px-3.5 text-xs text-slate-600 transition-colors duration-150 hover:border-[#C80858] dark:border-white/15 dark:bg-[#0B0A12] dark:text-[#B8B4C8] dark:hover:border-[#E11D6D]">
+                  <label className="mt-1.5 flex h-[44px] cursor-pointer items-center justify-between rounded-lg border border-dashed border-slate-300 bg-slate-50/70 px-3.5 text-xs text-slate-600 transition-colors duration-150 hover:border-[#C80858] focus-within:border-[#C80858] focus-within:ring-2 focus-within:ring-[#C80858]/25 dark:border-white/15 dark:bg-[#0B0A12] dark:text-[#B8B4C8] dark:hover:border-[#E11D6D] dark:focus-within:border-[#E11D6D] dark:focus-within:ring-[#E11D6D]/30">
                     <span className="flex items-center gap-2 truncate">
                       <FileCheck2
                         className="h-4 w-4 shrink-0 text-slate-500 dark:text-[#8E8A9E]"
@@ -1031,7 +1034,7 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
                 setErrors([]);
                 setStep((s) => (s - 1) as 1 | 2 | 3 | 4 | 5);
               }}
-              className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 transition-colors duration-150 hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#C80858]/30 active:scale-[0.99] disabled:opacity-50 dark:border-white/10 dark:bg-[#181624] dark:text-[#F5F1FF] dark:hover:border-white/20"
+              className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 transition-colors duration-150 hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C80858]/30 active:scale-[0.99] disabled:opacity-50 dark:border-white/10 dark:bg-[#181624] dark:text-[#F5F1FF] dark:hover:border-white/20"
             >
               <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
               Back
@@ -1045,7 +1048,7 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
               type="button"
               disabled={checking || isClosed}
               onClick={goNext}
-              className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#C80858] px-5 text-sm font-medium text-white transition-colors duration-150 hover:bg-[#A60648] focus:outline-none focus:ring-2 focus:ring-[#C80858]/40 active:scale-[0.99] disabled:opacity-50 dark:bg-[#E11D6D] dark:hover:bg-[#C80858]"
+              className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#C80858] px-5 text-sm font-medium text-white transition-colors duration-150 hover:bg-[#A60648] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C80858]/40 active:scale-[0.99] disabled:opacity-50 dark:bg-[#E11D6D] dark:hover:bg-[#C80858]"
             >
               {checking ? <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} /> : null}
               {step === 4 ? 'Review details' : 'Continue'}
@@ -1056,7 +1059,7 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
               type="button"
               disabled={submitting || isClosed}
               onClick={handleSubmit}
-              className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#C80858] px-5 text-sm font-medium text-white transition-colors duration-150 hover:bg-[#A60648] focus:outline-none focus:ring-2 focus:ring-[#C80858]/40 active:scale-[0.99] disabled:opacity-50 dark:bg-[#E11D6D] dark:hover:bg-[#C80858]"
+              className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#C80858] px-5 text-sm font-medium text-white transition-colors duration-150 hover:bg-[#A60648] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C80858]/40 active:scale-[0.99] disabled:opacity-50 dark:bg-[#E11D6D] dark:hover:bg-[#C80858]"
             >
               {submitting ? (
                 <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />

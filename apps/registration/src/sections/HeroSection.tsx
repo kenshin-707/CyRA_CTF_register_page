@@ -56,7 +56,7 @@ export function HeroSection({
       {/* Radial Sakura / Raspberry / Cyber Illumination */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-24 left-1/2 h-[520px] w-[780px] -translate-x-1/2 rounded-full blur-3xl"
+        className="pointer-events-none absolute -top-24 left-1/2 h-[520px] w-[min(95vw,780px)] -translate-x-1/2 rounded-full blur-3xl"
         style={{
           background:
             'radial-gradient(circle, rgba(200,8,88,0.12) 0%, rgba(91,61,245,0.12) 45%, transparent 72%)',
@@ -76,22 +76,12 @@ export function HeroSection({
               THE CYRA COMMUNITY PRESENTS
             </div>
 
-            <div className="mt-6 flex flex-wrap items-center gap-5 sm:gap-6">
-              <div className="h-24 w-24 shrink-0 overflow-hidden rounded-2xl border border-indigo-brand/35 bg-[#04070D] p-1 shadow-cyber-glow ring-1 ring-white/15 dark:border-dark-primary/50 sm:h-28 sm:w-28">
-                <img
-                  src="/cyra_logo.jpeg"
-                  alt="CyRA Community Logo"
-                  className="h-full w-full rounded-xl object-cover object-center"
-                />
-              </div>
-
-              <h1 className="font-orbitron text-4xl font-black tracking-tight text-deep-violet dark:text-dark-text sm:text-6xl lg:text-7xl">
-                CyRA{' '}
-                <span className="bg-gradient-to-r from-indigo-brand via-[#94226E] to-raspberry bg-clip-text text-transparent dark:from-dark-primary dark:via-[#C8438C] dark:to-raspberry-bright">
-                  CTF 1.0
-                </span>
-              </h1>
-            </div>
+            <h1 className="mt-6 font-orbitron text-4xl font-black tracking-tight text-deep-violet dark:text-dark-text sm:text-6xl lg:text-7xl">
+              CyRA{' '}
+              <span className="bg-gradient-to-r from-indigo-brand via-[#94226E] to-raspberry bg-clip-text text-transparent dark:from-dark-primary dark:via-[#C8438C] dark:to-raspberry-bright">
+                CTF 1.0
+              </span>
+            </h1>
 
             <h3 className="mt-4 font-jp text-xl font-semibold tracking-wide text-deep-violet/90 dark:text-dark-lavender sm:text-2xl">
               The Battlefield of Sakura Awaits
@@ -104,7 +94,7 @@ export function HeroSection({
             <div className="mt-8 flex flex-wrap items-center gap-4">
               <Link
                 to="/register"
-                className="group inline-flex items-center gap-2.5 rounded-xl bg-indigo-brand px-7 py-3.5 font-orbitron text-sm font-bold uppercase tracking-wider text-white shadow-cyber-glow transition hover:-translate-y-0.5 hover:bg-raspberry hover:shadow-raspberry-glow focus:outline-none focus:ring-2 focus:ring-raspberry/50 dark:bg-indigo-brand dark:hover:bg-raspberry-bright dark:hover:shadow-raspberry-dark-glow"
+                className="group inline-flex items-center gap-2.5 rounded-xl bg-indigo-brand px-7 py-3.5 font-orbitron text-sm font-bold uppercase tracking-wider text-white shadow-cyber-glow transition hover:-translate-y-0.5 hover:bg-raspberry hover:shadow-raspberry-glow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/50 dark:bg-indigo-brand dark:hover:bg-raspberry-bright dark:hover:shadow-raspberry-dark-glow"
               >
                 {isClosed ? 'Registration Closed' : 'Register Now'}
                 <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
@@ -112,7 +102,7 @@ export function HeroSection({
 
               <a
                 href="#about"
-                className="inline-flex items-center gap-2.5 rounded-xl border border-indigo-brand/35 bg-white/85 px-6 py-3.5 font-orbitron text-sm font-bold uppercase tracking-wider text-deep-violet backdrop-blur transition hover:border-raspberry hover:bg-raspberry/10 hover:text-raspberry focus:outline-none focus:ring-2 focus:ring-raspberry/40 dark:border-dark-primary/40 dark:bg-dark-secondary/80 dark:text-dark-text dark:hover:border-raspberry-bright dark:hover:bg-raspberry/15 dark:hover:text-raspberry-rose"
+                className="inline-flex items-center gap-2.5 rounded-xl border border-indigo-brand/35 bg-white/85 px-6 py-3.5 font-orbitron text-sm font-bold uppercase tracking-wider text-deep-violet backdrop-blur transition hover:border-raspberry hover:bg-raspberry/10 hover:text-raspberry focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 dark:border-dark-primary/40 dark:bg-dark-secondary/80 dark:text-dark-text dark:hover:border-raspberry-bright dark:hover:bg-raspberry/15 dark:hover:text-raspberry-rose"
               >
                 <Compass className="h-4 w-4" />
                 Explore Competition
@@ -181,7 +171,7 @@ export function HeroSection({
                 </div>
                 <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-indigo-brand/15 dark:bg-dark-bg">
                   <div
-                    className={`h-full rounded-full transition-all duration-500 ${
+                    className={`h-full rounded-full transition-[width] duration-500 ${
                       isClosed
                         ? 'bg-rose-500'
                         : finalTeamGraceActive

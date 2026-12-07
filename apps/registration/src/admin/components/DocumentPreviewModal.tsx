@@ -55,17 +55,34 @@ export function DocumentPreviewModal({
     };
   }, [documentId]);
 
+  useEffect(() => {
+    if (!documentId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [documentId, onClose]);
+
   if (!documentId) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="document-preview-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+    >
       <div className="admin-panel flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl">
         <div className="flex items-center justify-between border-b border-[#8B75FF]/20 px-5 py-3.5">
           <div>
             <div className="font-mono text-[11px] uppercase text-[#FF9FCA]">
               Private Google Drive Vault Stream
             </div>
-            <h3 className="font-orbitron text-sm font-bold text-white">
+            <h3 id="document-preview-modal-title" className="font-orbitron text-sm font-bold text-white">
               {title || preview?.fileName || 'Document Preview'}
             </h3>
           </div>

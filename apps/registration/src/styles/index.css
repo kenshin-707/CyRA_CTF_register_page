@@ -70,7 +70,7 @@
 }
 
 .admin-input {
-  @apply w-full rounded-xl border border-[#8B75FF]/30 bg-[#090814] px-3.5 py-2 text-sm text-[#F5F1FF] placeholder:text-[#BCAEFF]/40 focus:border-[#FF9FCA] focus:outline-none;
+  @apply w-full rounded-xl border border-[#8B75FF]/30 bg-[#090814] px-3.5 py-2 text-sm text-[#F5F1FF] placeholder:text-[#BCAEFF]/40 focus:border-[#FF9FCA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF9FCA]/40;
 }
 
 @media (prefers-reduced-motion: reduce) {

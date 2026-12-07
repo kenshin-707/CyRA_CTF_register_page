@@ -99,7 +99,7 @@ export function TimelineSection({ config }: { config: EventConfig }) {
               <div key={ev.title} className="group relative sm:pl-14">
                 <div
                   aria-hidden="true"
-                  className="absolute left-3 top-6 hidden h-4 w-4 rounded-full border-2 border-white bg-indigo-brand shadow-cyber-glow transition group-hover:scale-125 group-hover:bg-raspberry group-hover:shadow-raspberry-glow dark:border-dark-bg dark:bg-raspberry-bright sm:block"
+                  className="absolute left-3 top-6 hidden h-4 w-4 rounded-full border-2 border-white bg-indigo-brand shadow-cyber-glow transition group-hover:bg-raspberry group-hover:shadow-raspberry-glow dark:border-dark-bg dark:bg-raspberry-bright sm:block"
                 />
 
                 <div className="glass-panel rounded-2xl p-6 transition hover:border-raspberry/50 hover:shadow-raspberry-glow dark:hover:border-raspberry-bright/50 dark:hover:shadow-raspberry-dark-glow">

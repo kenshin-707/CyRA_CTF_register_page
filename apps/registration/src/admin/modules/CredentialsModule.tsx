@@ -227,7 +227,7 @@ export function CredentialsModule({
                 value={adminPassword}
                 onChange={(e) => setAdminPassword(e.target.value)}
                 placeholder="Re-enter admin password"
-                className="w-56 rounded-xl border border-[#8B75FF]/30 bg-[#090814] px-3 py-1.5 text-xs text-white placeholder:text-[#BCAEFF]/50 focus:border-[#FF9FCA] focus:outline-none"
+                className="w-56 rounded-xl border border-[#8B75FF]/30 bg-[#090814] px-3 py-1.5 text-xs text-white placeholder:text-[#BCAEFF]/50 focus:border-[#FF9FCA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF9FCA]/40"
               />
               <button
                 type="submit"
@@ -251,7 +251,7 @@ export function CredentialsModule({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search username, participant, email, or team..."
-            className="w-full rounded-lg border border-[#8B75FF]/30 bg-[#090814] py-1.5 pl-8 pr-3 text-xs text-white placeholder:text-[#BCAEFF]/45 focus:border-[#FF9FCA] focus:outline-none"
+            className="w-full rounded-lg border border-[#8B75FF]/30 bg-[#090814] py-1.5 pl-8 pr-3 text-xs text-white placeholder:text-[#BCAEFF]/45 focus:border-[#FF9FCA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF9FCA]/40"
           />
         </div>
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Menu, Moon, Sun, UserPlus, X } from 'lucide-react';
 import type { ThemeMode } from '../hooks/useTheme';
@@ -12,21 +12,32 @@ export function Navbar({ theme, onToggleTheme }: NavbarProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
 
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileOpen]);
+
   const sectionLink = (hash: string) => (location.pathname === '/' ? hash : `/${hash}`);
 
   return (
     <header className="sticky top-0 z-30 border-b border-indigo-brand/15 bg-white/85 backdrop-blur-lg dark:border-dark-primary/20 dark:bg-dark-bg/85">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
-        <Link to="/" className="group flex items-center gap-3 focus:outline-none focus:ring-2 focus:ring-raspberry/50 rounded-xl">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-raspberry/40 bg-gradient-to-br from-indigo-brand to-raspberry font-calligraphy text-lg font-bold text-white shadow-sm transition group-hover:scale-105 group-hover:shadow-raspberry-glow dark:border-raspberry-bright/50">
-            桜
-          </div>
+        <Link to="/" className="group flex items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/50">
+          <img
+            src="/cyra_logo.jpeg"
+            alt="CyRA Logo"
+            className="h-10 w-auto shrink-0 rounded-xl border border-raspberry/40 object-contain shadow-sm transition group-hover:shadow-raspberry-glow dark:border-raspberry-bright/50 sm:h-11"
+          />
           <div>
             <div className="font-orbitron text-base font-extrabold tracking-wider text-deep-violet dark:text-dark-text">
               CyRA <span className="text-raspberry dark:text-raspberry-rose">CTF 1.0</span>
             </div>
             <div className="font-jp text-[10px] tracking-widest text-deep-violet/70 dark:text-dark-lavender/80">
-              SREE SAKTHI · JAN 2027
+              JAN 2027
             </div>
           </div>
         </Link>
@@ -35,7 +46,7 @@ export function Navbar({ theme, onToggleTheme }: NavbarProps) {
         <nav className="hidden items-center gap-1 md:flex">
           <Link
             to="/"
-            className={`rounded-lg px-3.5 py-2 text-sm font-medium transition focus:outline-none focus:ring-2 focus:ring-raspberry/40 ${
+            className={`rounded-lg px-3.5 py-2 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 ${
               location.pathname === '/'
                 ? 'border border-raspberry/30 bg-raspberry/10 font-semibold text-raspberry dark:border-raspberry-bright/40 dark:bg-raspberry/20 dark:text-raspberry-rose'
                 : 'text-deep-violet/85 hover:bg-raspberry/10 hover:text-raspberry dark:text-dark-lavender dark:hover:bg-raspberry/15 dark:hover:text-raspberry-rose'
@@ -45,25 +56,25 @@ export function Navbar({ theme, onToggleTheme }: NavbarProps) {
           </Link>
           <a
             href={sectionLink('#about')}
-            className="rounded-lg px-3.5 py-2 text-sm font-medium text-deep-violet/85 transition hover:bg-raspberry/10 hover:text-raspberry focus:outline-none focus:ring-2 focus:ring-raspberry/40 dark:text-dark-lavender dark:hover:bg-raspberry/15 dark:hover:text-raspberry-rose"
+            className="rounded-lg px-3.5 py-2 text-sm font-medium text-deep-violet/85 transition hover:bg-raspberry/10 hover:text-raspberry focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 dark:text-dark-lavender dark:hover:bg-raspberry/15 dark:hover:text-raspberry-rose"
           >
             About
           </a>
           <a
             href={sectionLink('#timeline')}
-            className="rounded-lg px-3.5 py-2 text-sm font-medium text-deep-violet/85 transition hover:bg-raspberry/10 hover:text-raspberry focus:outline-none focus:ring-2 focus:ring-raspberry/40 dark:text-dark-lavender dark:hover:bg-raspberry/15 dark:hover:text-raspberry-rose"
+            className="rounded-lg px-3.5 py-2 text-sm font-medium text-deep-violet/85 transition hover:bg-raspberry/10 hover:text-raspberry focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 dark:text-dark-lavender dark:hover:bg-raspberry/15 dark:hover:text-raspberry-rose"
           >
             Timeline
           </a>
           <a
             href={sectionLink('#prizes')}
-            className="rounded-lg px-3.5 py-2 text-sm font-medium text-deep-violet/85 transition hover:bg-raspberry/10 hover:text-raspberry focus:outline-none focus:ring-2 focus:ring-raspberry/40 dark:text-dark-lavender dark:hover:bg-raspberry/15 dark:hover:text-raspberry-rose"
+            className="rounded-lg px-3.5 py-2 text-sm font-medium text-deep-violet/85 transition hover:bg-raspberry/10 hover:text-raspberry focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 dark:text-dark-lavender dark:hover:bg-raspberry/15 dark:hover:text-raspberry-rose"
           >
             Prizes
           </a>
           <Link
             to="/register"
-            className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium transition focus:outline-none focus:ring-2 focus:ring-raspberry/40 ${
+            className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 ${
               location.pathname === '/register'
                 ? 'border border-raspberry/30 bg-raspberry/10 font-semibold text-raspberry dark:border-raspberry-bright/40 dark:bg-raspberry/20 dark:text-raspberry-rose'
                 : 'text-deep-violet/85 hover:bg-raspberry/10 hover:text-raspberry dark:text-dark-lavender dark:hover:bg-raspberry/15 dark:hover:text-raspberry-rose'
@@ -79,14 +90,14 @@ export function Navbar({ theme, onToggleTheme }: NavbarProps) {
             type="button"
             onClick={onToggleTheme}
             aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-indigo-brand/25 bg-pale-sky/60 text-deep-violet transition hover:border-raspberry hover:text-raspberry focus:outline-none focus:ring-2 focus:ring-raspberry/40 dark:border-dark-primary/30 dark:bg-dark-secondary dark:text-sakura-pink dark:hover:border-raspberry-bright dark:hover:text-raspberry-rose"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-indigo-brand/25 bg-pale-sky/60 text-deep-violet transition hover:border-raspberry hover:text-raspberry focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 dark:border-dark-primary/30 dark:bg-dark-secondary dark:text-sakura-pink dark:hover:border-raspberry-bright dark:hover:text-raspberry-rose"
           >
             {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
 
           <Link
             to="/register"
-            className="hidden rounded-lg bg-indigo-brand px-4 py-2 font-orbitron text-xs font-bold uppercase tracking-wider text-white shadow-sm transition hover:bg-raspberry hover:shadow-raspberry-glow focus:outline-none focus:ring-2 focus:ring-raspberry/50 dark:bg-indigo-brand dark:hover:bg-raspberry-bright sm:inline-flex"
+            className="hidden rounded-lg bg-indigo-brand px-4 py-2 font-orbitron text-xs font-bold uppercase tracking-wider text-white shadow-sm transition hover:bg-raspberry hover:shadow-raspberry-glow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/50 dark:bg-indigo-brand dark:hover:bg-raspberry-bright sm:inline-flex"
           >
             Register Now
           </Link>
@@ -95,7 +106,9 @@ export function Navbar({ theme, onToggleTheme }: NavbarProps) {
             type="button"
             onClick={() => setMobileOpen((o) => !o)}
             aria-label="Toggle Menu"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-indigo-brand/25 text-deep-violet hover:border-raspberry hover:text-raspberry dark:border-dark-primary/30 dark:text-dark-text md:hidden"
+            aria-expanded={mobileOpen}
+            aria-controls="mobile-nav-menu"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-indigo-brand/25 text-deep-violet hover:border-raspberry hover:text-raspberry focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 dark:border-dark-primary/30 dark:text-dark-text md:hidden"
           >
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
@@ -103,7 +116,10 @@ export function Navbar({ theme, onToggleTheme }: NavbarProps) {
       </div>
 
       {mobileOpen && (
-        <div className="border-t border-indigo-brand/15 bg-white px-4 py-3 dark:border-dark-primary/20 dark:bg-dark-bg md:hidden">
+        <div
+          id="mobile-nav-menu"
+          className="border-t border-indigo-brand/15 bg-white px-4 py-3 dark:border-dark-primary/20 dark:bg-dark-bg md:hidden"
+        >
           <div className="flex flex-col gap-1">
             <Link
               to="/"

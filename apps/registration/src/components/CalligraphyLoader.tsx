@@ -623,7 +623,7 @@ export function CalligraphyLoader({ visible, onComplete }: CalligraphyLoaderProp
               <canvas
                 ref={canvasRef}
                 aria-label="CyRA Japanese brush calligraphy"
-                className="mx-auto block h-auto w-full max-w-[860px] rounded-xl"
+                className="mx-auto block h-auto w-full max-w-4xl rounded-xl"
               />
 
               {/* Traditional Raspberry Hanko Seal Stamp */}
@@ -686,7 +686,7 @@ export function CalligraphyLoader({ visible, onComplete }: CalligraphyLoaderProp
           <button
             type="button"
             onClick={handleSkip}
-            className="absolute bottom-6 right-6 z-20 rounded-full border border-[#C80858]/40 bg-white/85 px-4 py-1.5 font-orbitron text-[11px] font-bold uppercase tracking-widest text-[#0D0D12] shadow-sm transition hover:border-[#C80858] hover:bg-[#C80858] hover:text-white focus:outline-none focus:ring-2 focus:ring-[#C80858] sm:bottom-8 sm:right-8"
+            className="absolute bottom-6 right-6 z-20 rounded-full border border-[#C80858]/40 bg-white/85 px-4 py-1.5 font-orbitron text-[11px] font-bold uppercase tracking-widest text-[#0D0D12] shadow-sm transition hover:border-[#C80858] hover:bg-[#C80858] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C80858] sm:bottom-8 sm:right-8"
           >
             Skip Intro
           </button>

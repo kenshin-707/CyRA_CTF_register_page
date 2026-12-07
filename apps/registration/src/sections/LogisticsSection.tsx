@@ -92,7 +92,7 @@ export function LogisticsSection({ config }: { config?: EventConfig }) {
           </div>
           <Link
             to="/register"
-            className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-white px-6 py-3.5 font-orbitron text-sm font-bold uppercase tracking-wider text-deep-violet transition hover:bg-sakura-light focus:outline-none focus:ring-2 focus:ring-white/80 dark:bg-raspberry-bright dark:text-white dark:hover:bg-sakura-pink dark:hover:text-dark-bg"
+            className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-white px-6 py-3.5 font-orbitron text-sm font-bold uppercase tracking-wider text-deep-violet transition hover:bg-sakura-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 dark:bg-raspberry-bright dark:text-white dark:hover:bg-sakura-pink dark:hover:text-dark-bg"
           >
             Start Registration
             <ArrowRight className="h-4 w-4" />
