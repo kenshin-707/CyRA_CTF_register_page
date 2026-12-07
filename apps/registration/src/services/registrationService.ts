@@ -286,8 +286,8 @@ export async function submitTeamRegistration(params: {
     });
   }
 
-  // Step 4: Verify completeness on backend, mark submitted, and queue confirmation email
-  params.onProgress?.('Finalizing registration & queuing confirmation email...');
+  // Step 4: Verify completeness on backend, confirm registration, generate & email CTF credentials
+  params.onProgress?.('Confirming registration & sending CTF credentials...');
   const completeRes = await fetch(apiUrl(`/api/public/registrations/${teamId}/complete`), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

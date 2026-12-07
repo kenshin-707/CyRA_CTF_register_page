@@ -10,6 +10,8 @@ import {
   FileCheck2,
   ImagePlus,
   Loader2,
+  Mail,
+  Pencil,
   QrCode,
   ShieldCheck,
   UserCheck,
@@ -44,6 +46,7 @@ const STEPS = [
   { num: 2, code: '02', title: 'Team size' },
   { num: 3, code: '03', title: 'Participants' },
   { num: 4, code: '04', title: 'Payment' },
+  { num: 5, code: '05', title: 'Review details' },
 ] as const;
 
 function makeEmptyParticipant(isLeader: boolean, defaultCollege: string): ParticipantFormInput {
@@ -62,7 +65,7 @@ const INPUT_CLASS =
   'mt-1.5 w-full rounded-lg border border-slate-300/80 bg-white/85 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 transition-colors duration-150 focus:border-[#C80858] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C80858]/20 dark:border-white/15 dark:bg-[#0B0A12]/80 dark:text-[#F5F1FF] dark:placeholder:text-[#8E8A9E] dark:focus:border-[#E11D6D] dark:focus:bg-[#0B0A12]/95 dark:focus:ring-[#E11D6D]/25';
 
 export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
-  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
   const [teamCategory, setTeamCategory] = useState<TeamCategory>('external');
   const [teamName, setTeamName] = useState('');
   const [collegeName, setCollegeName] = useState('');
@@ -209,6 +212,35 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
       }
 
       setStep(4);
+      return;
+    }
+
+    if (step === 4) {
+      const stepErrors = validatePaymentStep(transactionId, paymentScreenshot, true);
+      if (stepErrors.length > 0) {
+        setErrors(stepErrors);
+        return;
+      }
+
+      if (isSupabaseConfigured) {
+        setChecking(true);
+        try {
+          const avail = await checkRegistrationAvailability({
+            transactionId: transactionId.trim(),
+          });
+          if (avail.transaction_id_taken) {
+            setErrors(['Transaction ID has already been used']);
+            return;
+          }
+        } catch (err) {
+          setErrors([err instanceof Error ? err.message : 'Unable to verify transaction ID']);
+          return;
+        } finally {
+          setChecking(false);
+        }
+      }
+
+      setStep(5);
     }
   };
 
@@ -280,14 +312,14 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
             <CheckCircle2 className="h-5 w-5" strokeWidth={1.5} />
           </div>
           <div>
-            <p className="text-xs font-medium text-slate-500 dark:text-[#8E8A9E]">
-              Registration submitted
+            <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
+              Registration confirmed
             </p>
             <h2 className="mt-1 font-mono text-2xl font-semibold tabular-nums tracking-tight text-slate-900 dark:text-[#F5F1FF]">
               {confirmation.registration_reference}
             </h2>
             <p className="mt-1 text-sm text-slate-600 dark:text-[#B8B4C8]">
-              Keep this reference code for verification follow-ups
+              Keep this reference code for competition check-in and support
             </p>
           </div>
         </div>
@@ -316,25 +348,26 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
             </dd>
           </div>
           <div className="flex items-center justify-between py-3">
-            <dt className="text-slate-500 dark:text-[#8E8A9E]">Payment status</dt>
-            <dd className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-mono text-xs text-amber-700 dark:text-amber-300">
-              Pending verification
+            <dt className="text-slate-500 dark:text-[#8E8A9E]">Registration status</dt>
+            <dd className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+              Confirmed
             </dd>
           </div>
           <div className="flex items-center justify-between py-3">
-            <dt className="text-slate-500 dark:text-[#8E8A9E]">Acknowledgement email</dt>
+            <dt className="text-slate-500 dark:text-[#8E8A9E]">Credentials email</dt>
             <dd className="text-xs font-medium text-slate-700 dark:text-[#B8B4C8]">
-              {confirmation.acknowledgement_sent
-                ? `Sent to ${confirmation.leader_email}`
-                : confirmation.acknowledgement_queued
-                  ? `Queued for ${confirmation.leader_email} (90/day batch)`
-                  : 'Queued for delivery'}
+              {(confirmation.credentials_emails_sent ?? 0) > 0 &&
+              (confirmation.credentials_emails_failed ?? 0) === 0
+                ? `Sent to all ${confirmation.team_size} participant(s)`
+                : (confirmation.credentials_emails_sent ?? 0) > 0
+                  ? `Sent to ${confirmation.credentials_emails_sent}/${confirmation.team_size} participant(s)`
+                  : 'Queued / contact organizers if not received'}
             </dd>
           </div>
         </dl>
 
         <p className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs leading-relaxed text-slate-600 dark:border-white/10 dark:bg-[#181624] dark:text-[#B8B4C8]">
-          Our organizing team will review your payment receipt and college IDs. Unique CTF platform credentials are generated and emailed only after administrator approval.
+          Your registration is confirmed and individual CTFd login credentials have been emailed to every team member. Please check your inbox and spam folder, and keep your password confidential.
         </p>
 
         <div className="mt-6">
@@ -382,8 +415,8 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
         </div>
       )}
 
-      {/* Segmented 4-Step Header */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {/* Segmented 5-Step Header */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         {STEPS.map((s) => {
           const active = step === s.num;
           const done = step > s.num;
@@ -810,56 +843,181 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
                   </label>
                 </div>
 
-                {/* Registration Summary Ledger */}
                 <div className="rounded-xl border border-slate-200/80 bg-white/55 p-4 text-xs dark:border-white/10 dark:bg-[#181624]/60">
                   <div className="font-medium text-slate-900 dark:text-[#F5F1FF]">
-                    Registration summary
+                    Payment checklist
                   </div>
-                  <div className="mt-2.5 space-y-1.5 text-slate-600 dark:text-[#B8B4C8]">
-                    <div className="flex justify-between">
-                      <span>Team</span>
-                      <span className="font-medium text-slate-900 dark:text-[#F5F1FF]">
-                        {teamName} ({teamCategory === 'internal' ? 'Internal' : 'External'})
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>Fee total ({teamSize} × ₹250)</span>
-                      <span className="font-mono font-semibold tabular-nums text-[#C80858] dark:text-[#E11D6D]">
-                        ₹{calculatedTotal}
-                      </span>
-                    </div>
-                    <div className="border-t border-slate-200 pt-2 dark:border-white/10">
-                      <div className="text-slate-500 dark:text-[#8E8A9E]">Roster</div>
-                      <ul className="mt-1 space-y-1">
-                        {participants.map((p, i) => (
-                          <li key={i} className="flex items-center justify-between">
-                            <span className="text-slate-900 dark:text-[#F5F1FF]">
-                              {p.full_name}
-                              {i === 0 ? ' (Leader)' : ''}
-                            </span>
-                            <span className="font-mono text-slate-500 dark:text-[#8E8A9E]">
-                              @{p.ctf_username}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  </div>
+                  <p className="mt-1.5 leading-relaxed text-slate-600 dark:text-[#B8B4C8]">
+                    Enter your UPI/bank transaction ID and upload the payment receipt screenshot. Next, you will review every participant&apos;s details and email addresses before submitting.
+                  </p>
                 </div>
-
-                <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 p-3 text-xs leading-relaxed text-slate-600 dark:border-white/10 dark:text-[#B8B4C8]">
-                  <input
-                    type="checkbox"
-                    checked={confirmedAccuracy}
-                    onChange={(e) => setConfirmedAccuracy(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 accent-[#C80858]"
-                  />
-                  <span>
-                    I confirm that all participant details, college IDs, and payment records are accurate. Credentials are issued only after verification.
-                  </span>
-                </label>
               </div>
             </div>
+          </div>
+        )}
+
+        {/* STEP 5 — REVIEW PARTICIPANTS & EMAIL CONFIRMATION BEFORE SUBMISSION */}
+        {step === 5 && (
+          <div className="space-y-6">
+            <div>
+              <h2 className="text-lg font-semibold text-slate-900 dark:text-[#F5F1FF]">
+                Review details &amp; confirm emails
+              </h2>
+              <p className="mt-1 text-sm text-slate-600 dark:text-[#B8B4C8]">
+                Verify every participant&apos;s details carefully before submitting. Confirmation and CTFd platform credentials will be emailed immediately to these addresses.
+              </p>
+            </div>
+
+            <div className="flex items-start gap-3 rounded-xl border border-[#C80858]/25 bg-[#C80858]/5 p-4 text-xs leading-relaxed text-slate-700 dark:border-[#E11D6D]/35 dark:bg-[#E11D6D]/10 dark:text-[#F5F1FF]">
+              <Mail className="mt-0.5 h-4 w-4 shrink-0 text-[#C80858] dark:text-[#FF9FCA]" />
+              <span>
+                Please double-check every participant&apos;s <strong>Email address</strong> and <strong>CTF username</strong> below before submitting. Credentials cannot be delivered if an email address has a typo.
+              </span>
+            </div>
+
+            {/* Team & Payment Overview */}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="rounded-xl border border-slate-200/80 bg-white/55 p-4 text-xs dark:border-white/10 dark:bg-[#181624]/60">
+                <div className="flex items-center justify-between border-b border-slate-200 pb-2 dark:border-white/10">
+                  <span className="font-semibold text-slate-900 dark:text-[#F5F1FF]">Team details</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setErrors([]);
+                      setStep(1);
+                    }}
+                    className="inline-flex items-center gap-1 font-medium text-[#C80858] hover:underline dark:text-[#FF9FCA]"
+                  >
+                    <Pencil className="h-3 w-3" />
+                    Edit
+                  </button>
+                </div>
+                <dl className="mt-2.5 space-y-1.5 text-slate-600 dark:text-[#B8B4C8]">
+                  <div className="flex justify-between gap-2">
+                    <dt>Team name</dt>
+                    <dd className="font-semibold text-slate-900 dark:text-[#F5F1FF]">{teamName}</dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt>Category</dt>
+                    <dd className="font-medium text-slate-900 dark:text-[#F5F1FF]">
+                      {teamCategory === 'internal' ? 'Internal team' : 'External team'}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt>College</dt>
+                    <dd className="text-right font-medium text-slate-900 dark:text-[#F5F1FF]">
+                      {teamCategory === 'internal' ? HOST_COLLEGE_NAME : collegeName}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+
+              <div className="rounded-xl border border-slate-200/80 bg-white/55 p-4 text-xs dark:border-white/10 dark:bg-[#181624]/60">
+                <div className="flex items-center justify-between border-b border-slate-200 pb-2 dark:border-white/10">
+                  <span className="font-semibold text-slate-900 dark:text-[#F5F1FF]">Payment summary</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setErrors([]);
+                      setStep(4);
+                    }}
+                    className="inline-flex items-center gap-1 font-medium text-[#C80858] hover:underline dark:text-[#FF9FCA]"
+                  >
+                    <Pencil className="h-3 w-3" />
+                    Edit
+                  </button>
+                </div>
+                <dl className="mt-2.5 space-y-1.5 text-slate-600 dark:text-[#B8B4C8]">
+                  <div className="flex justify-between gap-2">
+                    <dt>Fee total ({teamSize} × ₹250)</dt>
+                    <dd className="font-mono font-semibold text-[#C80858] dark:text-[#E11D6D]">
+                      ₹{calculatedTotal}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt>Transaction ID</dt>
+                    <dd className="font-mono font-medium text-slate-900 dark:text-[#F5F1FF]">
+                      {transactionId}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt>Receipt</dt>
+                    <dd className="truncate font-medium text-slate-900 dark:text-[#F5F1FF]">
+                      {paymentScreenshot?.name ?? 'Attached'}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+            </div>
+
+            {/* Participant Details & Email Verification Cards */}
+            <div className="rounded-xl border border-slate-200/80 bg-white/55 p-4 dark:border-white/10 dark:bg-[#181624]/60">
+              <div className="mb-3 flex items-center justify-between border-b border-slate-200 pb-2 dark:border-white/10">
+                <span className="text-sm font-semibold text-slate-900 dark:text-[#F5F1FF]">
+                  Participants ({participants.length}) — verify emails
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErrors([]);
+                    setStep(3);
+                  }}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-[#C80858] hover:underline dark:text-[#FF9FCA]"
+                >
+                  <Pencil className="h-3 w-3" />
+                  Edit participants
+                </button>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                {participants.map((p, idx) => (
+                  <div
+                    key={idx}
+                    className="rounded-lg border border-slate-200 bg-white p-3.5 text-xs dark:border-white/10 dark:bg-[#0B0A12]"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-900 dark:text-[#F5F1FF]">
+                        {p.full_name}
+                      </span>
+                      <span className="rounded border border-slate-200 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:border-white/10 dark:text-[#BCAEFF]">
+                        {idx === 0 ? 'Captain / Leader' : `Member ${idx + 1}`}
+                      </span>
+                    </div>
+                    <div className="mt-2 space-y-1 text-slate-600 dark:text-[#B8B4C8]">
+                      <div>
+                        Email (credentials sent here):{' '}
+                        <strong className="break-all text-[#C80858] dark:text-[#FF9FCA]">
+                          {p.email}
+                        </strong>
+                      </div>
+                      <div>
+                        CTF Username:{' '}
+                        <span className="font-mono font-medium text-slate-900 dark:text-[#F5F1FF]">
+                          @{p.ctf_username}
+                        </span>
+                      </div>
+                      <div>Phone: {p.phone_number}</div>
+                      <div>College: {teamCategory === 'internal' ? HOST_COLLEGE_NAME : p.college_name}</div>
+                      <div className="truncate text-[11px]">
+                        College ID: {p.college_id_file?.name ?? 'Attached'}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 bg-white/60 p-3.5 text-xs leading-relaxed text-slate-700 dark:border-white/10 dark:bg-[#0B0A12]/60 dark:text-[#B8B4C8]">
+              <input
+                type="checkbox"
+                checked={confirmedAccuracy}
+                onChange={(e) => setConfirmedAccuracy(e.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-[#C80858]"
+              />
+              <span>
+                I confirm that all participant details, email addresses, college IDs, and payment records are accurate. Confirmation and CTF credentials will be emailed upon registration.
+              </span>
+            </label>
           </div>
         )}
 
@@ -871,7 +1029,7 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
               disabled={checking || submitting}
               onClick={() => {
                 setErrors([]);
-                setStep((s) => (s - 1) as 1 | 2 | 3 | 4);
+                setStep((s) => (s - 1) as 1 | 2 | 3 | 4 | 5);
               }}
               className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 transition-colors duration-150 hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#C80858]/30 active:scale-[0.99] disabled:opacity-50 dark:border-white/10 dark:bg-[#181624] dark:text-[#F5F1FF] dark:hover:border-white/20"
             >
@@ -882,7 +1040,7 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
             <div />
           )}
 
-          {step < 4 ? (
+          {step < 5 ? (
             <button
               type="button"
               disabled={checking || isClosed}
@@ -890,7 +1048,7 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
               className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#C80858] px-5 text-sm font-medium text-white transition-colors duration-150 hover:bg-[#A60648] focus:outline-none focus:ring-2 focus:ring-[#C80858]/40 active:scale-[0.99] disabled:opacity-50 dark:bg-[#E11D6D] dark:hover:bg-[#C80858]"
             >
               {checking ? <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} /> : null}
-              Continue
+              {step === 4 ? 'Review details' : 'Continue'}
               <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
             </button>
           ) : (

@@ -190,11 +190,25 @@ export function AdminPortalApp() {
         />
         <Route
           path="internal-participants"
-          element={<ParticipantsModule category="internal" teams={teams} />}
+          element={
+            <ParticipantsModule
+              category="internal"
+              teams={teams}
+              onReload={loadData}
+              onNotice={notify}
+            />
+          }
         />
         <Route
           path="external-participants"
-          element={<ParticipantsModule category="external" teams={teams} />}
+          element={
+            <ParticipantsModule
+              category="external"
+              teams={teams}
+              onReload={loadData}
+              onNotice={notify}
+            />
+          }
         />
         <Route
           path="payments"

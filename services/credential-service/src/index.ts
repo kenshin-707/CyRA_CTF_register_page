@@ -10,7 +10,10 @@ import { adminRouter } from './routes/admin.js';
 import { credentialsRouter } from './routes/credentials.js';
 import { emailsRouter } from './routes/emails.js';
 import { publicRouter } from './routes/public.js';
-import { isAppsScriptConfigured } from './services/googleAppsScriptService.js';
+import {
+  isAppsScriptConfigured,
+  isEmailAppsScriptConfigured,
+} from './services/googleAppsScriptService.js';
 
 export function createApp() {
   const env = getEnv();
@@ -21,7 +24,7 @@ export function createApp() {
   app.use(
     cors({
       origin: env.corsOrigins,
-      methods: ['GET', 'POST', 'PATCH', 'OPTIONS'],
+      methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Authorization', 'X-Queue-Secret'],
     })
   );
@@ -47,6 +50,7 @@ export function createApp() {
       service: 'cyra-ctf-backend',
       database: 'supabase',
       storage: isAppsScriptConfigured() ? 'google_apps_script_drive' : 'unconfigured',
+      emailTransport: isEmailAppsScriptConfigured() ? 'google_apps_script_mail' : 'resend',
       keyVersion: env.activeKeyVersion,
       emailDailyLimit: env.emailDailyLimit,
       timestamp: new Date().toISOString(),

@@ -147,7 +147,7 @@ export async function sendCredentialEmails(options: SendEmailsOptions): Promise<
       email_delivery_status,
       email_attempts,
       participants!inner ( full_name, email ),
-      teams!inner ( team_name, registration_reference, registration_status, payment_status )
+      teams!inner ( team_name, registration_reference, leader_name, registration_status, payment_status )
     `
     )
     .eq('credential_status', 'credentials_generated')
@@ -165,6 +165,12 @@ export async function sendCredentialEmails(options: SendEmailsOptions): Promise<
   if (error) {
     throw new Error(`Failed to load credentials for email dispatch: ${error.message}`);
   }
+
+  const { data: contactCfg } = await supabase
+    .from('event_config')
+    .select('contact_email, contact_phone')
+    .limit(1)
+    .maybeSingle();
 
   let sentCount = 0;
   let failedCount = 0;
@@ -198,7 +204,10 @@ export async function sendCredentialEmails(options: SendEmailsOptions): Promise<
       password: plaintextPassword,
       participantName: participant.full_name as string,
       teamName: team.team_name as string,
+      captainName: (team.leader_name as string) || 'Team Captain',
       registrationReference: team.registration_reference as string,
+      contactEmail: (contactCfg?.contact_email as string | null) ?? undefined,
+      contactPhone: (contactCfg?.contact_phone as string | null) ?? undefined,
     });
 
     const nextAttempt = Number(row.email_attempts ?? 0) + 1;
@@ -426,4 +435,83 @@ export async function exportCredentialsCsv(params: {
   });
 
   return { csv, recordCount: csvRows.length };
+}
+
+export interface RevealedCredentialItem {
+  id: string;
+  participantId: string;
+  teamId: string;
+  platformUsername: string;
+  password: string;
+}
+
+/**
+ * Decrypts generated CTF passwords in memory for step-up verified administrators.
+ * Every reveal is recorded in `admin_audit_logs`.
+ */
+export async function revealCredentialsForAdmin(params: {
+  admin: AuthenticatedAdmin;
+  credentialIds?: string[];
+  category?: 'internal' | 'external';
+  ipAddress?: string;
+  userAgent?: string;
+}): Promise<RevealedCredentialItem[]> {
+  const supabase = getSupabaseAdmin();
+  const env = getEnv();
+
+  let query = supabase
+    .from('ctf_credentials')
+    .select(
+      `
+      id,
+      participant_id,
+      team_id,
+      platform_username,
+      encrypted_password,
+      encryption_key_version,
+      teams!inner ( team_category )
+    `
+    )
+    .eq('credential_status', 'credentials_generated')
+    .order('generated_at', { ascending: false });
+
+  if (params.credentialIds && params.credentialIds.length > 0) {
+    query = query.in('id', params.credentialIds);
+  }
+  if (params.category) {
+    query = query.eq('teams.team_category', params.category);
+  }
+
+  const { data: rows, error } = await query;
+  if (error) {
+    throw new Error(`Failed to load credentials for viewing: ${error.message}`);
+  }
+
+  const revealed: RevealedCredentialItem[] = (rows ?? []).map((row) => ({
+    id: row.id as string,
+    participantId: row.participant_id as string,
+    teamId: row.team_id as string,
+    platformUsername: row.platform_username as string,
+    password: decryptPassword(
+      row.encrypted_password as string,
+      env.encryptionKeys,
+      row.encryption_key_version as string
+    ),
+  }));
+
+  await recordAdminAuditLog({
+    actorId: params.admin.id,
+    actorEmail: params.admin.email,
+    action: 'credentials.revealed_admin_view',
+    targetType: 'ctf_credentials',
+    details: {
+      category: params.category ?? 'all',
+      requested_ids_count: params.credentialIds?.length ?? null,
+      revealed_count: revealed.length,
+    },
+    ipAddress: params.ipAddress,
+    userAgent: params.userAgent,
+  });
+
+  return revealed;
 }

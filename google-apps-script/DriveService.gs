@@ -504,6 +504,83 @@ function replaceDocument(payload, cfg) {
   }
 }
 
+/**
+ * H. Trash files & team/participant folders in Google Drive when an admin deletes a team or participant
+ */
+function trashFolderByNameIfPresent_(parentFolder, name) {
+  if (!parentFolder || !name) return false;
+  var iter = parentFolder.getFoldersByName(name);
+  var trashed = false;
+  while (iter.hasNext()) {
+    var folder = iter.next();
+    if (!folder.isTrashed()) {
+      folder.setTrashed(true);
+      trashed = true;
+    }
+  }
+  return trashed;
+}
+
+function deleteDocuments(payload, cfg) {
+  var fileIds = Array.isArray(payload.fileIds) ? payload.fileIds : [];
+  var trashedFileIds = [];
+  var trashedFolderCount = 0;
+
+  for (var i = 0; i < fileIds.length; i++) {
+    var fileId = String(fileIds[i] || '').trim();
+    if (!fileId) continue;
+    try {
+      var file = DriveApp.getFileById(fileId);
+      if (!file.isTrashed()) {
+        file.setTrashed(true);
+        trashedFileIds.push(fileId);
+      }
+    } catch (_err) {
+      // Ignore already-deleted or unreachable file IDs
+    }
+  }
+
+  var teamId = String(payload.teamId || '').trim();
+  var registrationReference = String(payload.registrationReference || '').trim();
+  if (teamId) {
+    var categories = getOrCreateCategoryFolders_(cfg);
+    var teamFolderName = buildTeamFolderName_(teamId, registrationReference);
+
+    if (payload.trashTeamFolders === true) {
+      var parents = [
+        categories.participantIds,
+        categories.paymentProofs,
+        categories.additionalDocs,
+        categories.archivedDocs,
+      ];
+      for (var p = 0; p < parents.length; p++) {
+        if (trashFolderByNameIfPresent_(parents[p], teamFolderName)) {
+          trashedFolderCount += 1;
+        }
+      }
+    } else if (payload.participantId) {
+      var teamIter = categories.participantIds.getFoldersByName(teamFolderName);
+      if (teamIter.hasNext()) {
+        var teamFolder = teamIter.next();
+        var participantFolderName = buildParticipantFolderName_(
+          String(payload.participantId),
+          payload.participantOrder
+        );
+        if (trashFolderByNameIfPresent_(teamFolder, participantFolderName)) {
+          trashedFolderCount += 1;
+        }
+      }
+    }
+  }
+
+  return {
+    trashedFileIds: trashedFileIds,
+    trashedFileCount: trashedFileIds.length,
+    trashedFolderCount: trashedFolderCount,
+    deletedAt: new Date().toISOString(),
+  };
+}
+
 function healthCheck(_payload, cfg) {
   var categories = getOrCreateCategoryFolders_(cfg);
   return {

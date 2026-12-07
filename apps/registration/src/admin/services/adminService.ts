@@ -262,6 +262,37 @@ export async function reviewTeamPaymentAndRegistration(params: {
   await parseAdminApiResponse<{ error?: string }>(res, 'Failed to review team registration');
 }
 
+export interface AdminDeleteResult {
+  deleted: boolean;
+  teamDeleted: boolean;
+  trashedDriveFiles: number;
+  trashedDriveFolders: number;
+  driveCleanupWarning?: string;
+  error?: string;
+}
+
+export async function removeTeam(teamId: string): Promise<AdminDeleteResult> {
+  const token = await getAccessToken();
+  const res = await fetch(apiUrl(`/api/admin/teams/${teamId}`), {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+  return parseAdminApiResponse<AdminDeleteResult>(res, 'Failed to remove team');
+}
+
+export async function removeParticipant(participantId: string): Promise<AdminDeleteResult> {
+  const token = await getAccessToken();
+  const res = await fetch(apiUrl(`/api/admin/participants/${participantId}`), {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+  return parseAdminApiResponse<AdminDeleteResult>(res, 'Failed to remove participant');
+}
+
 export async function fetchEventConfig(): Promise<EventConfig | null> {
   const supabase = getSupabaseClient();
   const { data, error } = await supabase.from('event_config').select('*').limit(1).maybeSingle();
@@ -375,6 +406,35 @@ export async function toggleCredentialProvisioning(
     res,
     'Failed to update provisioning status'
   );
+}
+
+export interface RevealedCredentialItem {
+  id: string;
+  participantId: string;
+  teamId: string;
+  platformUsername: string;
+  password: string;
+}
+
+export async function revealAdminCredentials(params: {
+  adminPassword: string;
+  credentialIds?: string[];
+  category?: TeamCategory;
+}): Promise<RevealedCredentialItem[]> {
+  const token = await getAccessToken();
+  const res = await fetch(apiUrl('/api/credentials/reveal'), {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(params),
+  });
+  const data = await parseAdminApiResponse<{
+    credentials?: RevealedCredentialItem[];
+    error?: string;
+  }>(res, 'Failed to reveal participant credentials');
+  return data.credentials ?? [];
 }
 
 export async function downloadAuthorizedCredentialsCsv(params: {

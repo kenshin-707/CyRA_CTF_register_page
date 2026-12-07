@@ -118,6 +118,12 @@ export async function processEmailQueue(batchSize = 25): Promise<{
     attempts: number;
   }>;
 
+  const { data: contactCfg } = await supabase
+    .from('event_config')
+    .select('contact_email, contact_phone')
+    .limit(1)
+    .maybeSingle();
+
   let sentCount = 0;
   let failedCount = 0;
   let requeuedCount = 0;
@@ -164,6 +170,8 @@ export async function processEmailQueue(batchSize = 25): Promise<{
         expectedAmountInr: team.expected_amount_inr as number,
         leaderName: team.leader_name as string,
         transactionId: team.transaction_id as string,
+        contactEmail: (contactCfg?.contact_email as string | null) ?? undefined,
+        contactPhone: (contactCfg?.contact_phone as string | null) ?? undefined,
       });
 
       const sendResult = await sendResendEmail({

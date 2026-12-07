@@ -4,7 +4,11 @@ import { z } from 'zod';
 import { getSupabaseAdmin } from '../config/supabase.js';
 import { recordAdminAuditLog } from '../security/audit.js';
 import { requireAdmin } from '../security/auth.js';
-import { reviewTeamPaymentAndRegistration } from '../services/adminReviewService.js';
+import {
+  removeParticipantAndData,
+  removeTeamAndData,
+  reviewTeamPaymentAndRegistration,
+} from '../services/adminReviewService.js';
 import {
   getLiveDriveMetadataForAdmin,
   getSecureDocumentBinaryForAdmin,
@@ -107,6 +111,52 @@ adminRouter.post(
     } catch (err) {
       if (err instanceof Error && /(cannot be approved|not found)/i.test(err.message)) {
         res.status(400).json({ error: err.message });
+        return;
+      }
+      next(err);
+    }
+  }
+);
+
+adminRouter.delete(
+  '/teams/:teamId',
+  requireAdmin(['super_admin', 'admin']),
+  async (req, res, next) => {
+    try {
+      const teamId = z.string().uuid().parse(req.params.teamId);
+      const result = await removeTeamAndData({
+        teamId,
+        admin: req.admin!,
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent'),
+      });
+      res.json(result);
+    } catch (err) {
+      if (err instanceof Error && /not found/i.test(err.message)) {
+        res.status(404).json({ error: err.message });
+        return;
+      }
+      next(err);
+    }
+  }
+);
+
+adminRouter.delete(
+  '/participants/:participantId',
+  requireAdmin(['super_admin', 'admin']),
+  async (req, res, next) => {
+    try {
+      const participantId = z.string().uuid().parse(req.params.participantId);
+      const result = await removeParticipantAndData({
+        participantId,
+        admin: req.admin!,
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent'),
+      });
+      res.json(result);
+    } catch (err) {
+      if (err instanceof Error && /not found/i.test(err.message)) {
+        res.status(404).json({ error: err.message });
         return;
       }
       next(err);

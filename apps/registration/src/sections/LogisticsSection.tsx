@@ -1,7 +1,12 @@
 import { Link } from 'react-router-dom';
-import { BedDouble, Utensils, ArrowRight } from 'lucide-react';
+import { BedDouble, Utensils, ArrowRight, Mail, Phone } from 'lucide-react';
+import { ORGANIZER_CONTACT_EMAIL, ORGANIZER_CONTACT_PHONE } from '../lib/constants';
+import type { EventConfig } from '../lib/types';
 
-export function LogisticsSection() {
+export function LogisticsSection({ config }: { config?: EventConfig }) {
+  const contactEmail = config?.contact_email?.trim() || ORGANIZER_CONTACT_EMAIL;
+  const contactPhone = config?.contact_phone?.trim() || ORGANIZER_CONTACT_PHONE;
+
   return (
     <section
       id="logistics"
@@ -42,6 +47,39 @@ export function LogisticsSection() {
           </div>
         </div>
 
+        {/* Organizer Contact Card */}
+        <div className="mt-8 glass-panel flex flex-col justify-between gap-4 rounded-2xl p-6 sm:flex-row sm:items-center">
+          <div>
+            <p className="font-orbitron text-xs font-bold uppercase tracking-[0.22em] text-raspberry dark:text-raspberry-rose">
+              06 // Organizer Contact
+            </p>
+            <h3 className="mt-1 font-orbitron text-xl font-bold text-deep-violet dark:text-dark-text">
+              Need registration or technical help?
+            </h3>
+            <p className="mt-1 text-sm text-deep-violet/80 dark:text-dark-lavender">
+              Reach out to the CyRA Organizing Team for registration queries or technical assistance.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3 text-sm font-semibold">
+            <a
+              href={`mailto:${contactEmail}`}
+              className="inline-flex items-center gap-2 rounded-xl border border-indigo-brand/25 bg-white/80 px-4 py-2.5 text-deep-violet transition hover:border-raspberry hover:text-raspberry dark:border-dark-primary/30 dark:bg-dark-bg/80 dark:text-dark-text dark:hover:border-raspberry-bright dark:hover:text-raspberry-rose"
+            >
+              <Mail className="h-4 w-4 text-raspberry dark:text-raspberry-rose" />
+              {contactEmail}
+            </a>
+            {contactPhone && (
+              <a
+                href={`tel:${contactPhone.replace(/\s+/g, '')}`}
+                className="inline-flex items-center gap-2 rounded-xl border border-indigo-brand/25 bg-white/80 px-4 py-2.5 text-deep-violet transition hover:border-raspberry hover:text-raspberry dark:border-dark-primary/30 dark:bg-dark-bg/80 dark:text-dark-text dark:hover:border-raspberry-bright dark:hover:text-raspberry-rose"
+              >
+                <Phone className="h-4 w-4 text-raspberry dark:text-raspberry-rose" />
+                {contactPhone}
+              </a>
+            )}
+          </div>
+        </div>
+
         {/* Final Call to Action */}
         <div className="mt-12 flex flex-col items-start justify-between gap-6 rounded-2xl border border-raspberry/35 bg-gradient-to-r from-indigo-brand via-deep-violet to-raspberry p-8 text-white shadow-raspberry-glow dark:border-raspberry-bright/40 dark:from-[#1f1646] dark:via-[#2c123c] dark:to-[#6d0b3a] md:flex-row md:items-center">
           <div>
@@ -56,7 +94,7 @@ export function LogisticsSection() {
             to="/register"
             className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-white px-6 py-3.5 font-orbitron text-sm font-bold uppercase tracking-wider text-deep-violet transition hover:bg-sakura-light focus:outline-none focus:ring-2 focus:ring-white/80 dark:bg-raspberry-bright dark:text-white dark:hover:bg-sakura-pink dark:hover:text-dark-bg"
           >
-            Start 4-Step Registration
+            Start Registration
             <ArrowRight className="h-4 w-4" />
           </Link>
         </div>

@@ -60,6 +60,9 @@ function doPost(e) {
       case 'replaceDocument':
         data = replaceDocument(auth.payload, auth.config);
         break;
+      case 'deleteDocuments':
+        data = deleteDocuments(auth.payload, auth.config);
+        break;
       default:
         return jsonResponse_(400, { ok: false, error: 'Unsupported operation' });
     }

@@ -47,6 +47,15 @@ export function isAppsScriptConfigured(): boolean {
   }
 }
 
+export function isEmailAppsScriptConfigured(): boolean {
+  try {
+    const env = getEnv();
+    return Boolean(env.emailAppsScriptWebAppUrl && env.emailAppsScriptSharedSecret);
+  } catch {
+    return false;
+  }
+}
+
 function requireAppsScriptConfig(): { url: string; secret: string; timeoutMs: number } {
   const env = getEnv();
   if (!env.appsScriptWebAppUrl || !env.appsScriptSharedSecret) {
@@ -61,20 +70,34 @@ function requireAppsScriptConfig(): { url: string; secret: string; timeoutMs: nu
   };
 }
 
+function requireEmailAppsScriptConfig(): { url: string; secret: string; timeoutMs: number } {
+  const env = getEnv();
+  if (!env.emailAppsScriptWebAppUrl || !env.emailAppsScriptSharedSecret) {
+    throw new Error(
+      'Email Apps Script bridge is not configured. Set EMAIL_APPS_SCRIPT_WEB_APP_URL and shared secret.'
+    );
+  }
+  return {
+    url: env.emailAppsScriptWebAppUrl,
+    secret: env.emailAppsScriptSharedSecret,
+    timeoutMs: env.appsScriptTimeoutMs,
+  };
+}
+
 function isRetryableStatus(status: number): boolean {
   return status === 408 || status === 429 || status >= 500;
 }
 
 /**
- * Invokes the deployed Google Apps Script Web App server-to-server with signed HMAC envelope,
+ * Invokes a deployed Google Apps Script Web App server-to-server with signed HMAC envelope,
  * bounded timeout, and exponential backoff retries (using unique requestId per HTTP attempt).
  */
-export async function invokeAppsScript<TResponse>(
+export async function invokeSignedAppsScriptEndpoint<TResponse>(
+  cfg: { url: string; secret: string; timeoutMs: number },
   operation: AppsScriptOperation,
   payload: Record<string, unknown>,
   maxAttempts = 3
 ): Promise<TResponse> {
-  const cfg = requireAppsScriptConfig();
   let lastError: unknown;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -142,6 +165,50 @@ export async function invokeAppsScript<TResponse>(
   }
 
   throw lastError instanceof Error ? lastError : new Error('Apps Script bridge request failed');
+}
+
+export async function invokeAppsScript<TResponse>(
+  operation: AppsScriptOperation,
+  payload: Record<string, unknown>,
+  maxAttempts = 3
+): Promise<TResponse> {
+  return invokeSignedAppsScriptEndpoint<TResponse>(
+    requireAppsScriptConfig(),
+    operation,
+    payload,
+    maxAttempts
+  );
+}
+
+export interface AppsScriptSendEmailResponse {
+  sent: boolean;
+  deduplicated?: boolean;
+  messageId?: string;
+  remainingDailyQuota?: number;
+}
+
+export async function sendEmailViaAppsScript(params: {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+  replyTo?: string;
+  senderName?: string;
+  idempotencyKey?: string;
+}): Promise<AppsScriptSendEmailResponse> {
+  return invokeSignedAppsScriptEndpoint<AppsScriptSendEmailResponse>(
+    requireEmailAppsScriptConfig(),
+    'sendEmail',
+    {
+      to: params.to,
+      subject: params.subject,
+      text: params.text,
+      html: params.html,
+      ...(params.replyTo ? { replyTo: params.replyTo } : {}),
+      ...(params.senderName ? { senderName: params.senderName } : {}),
+      ...(params.idempotencyKey ? { idempotencyKey: params.idempotencyKey } : {}),
+    }
+  );
 }
 
 export async function healthCheckAppsScript() {
@@ -307,4 +374,29 @@ export async function replaceDocumentViaAppsScript(params: {
     throw new Error('Apps Script replacement did not return new document metadata');
   }
   return result;
+}
+
+export interface AppsScriptDeleteResponse {
+  trashedFileIds: string[];
+  trashedFileCount: number;
+  trashedFolderCount: number;
+  deletedAt?: string;
+}
+
+export async function deleteDocumentsViaAppsScript(params: {
+  fileIds: string[];
+  teamId?: string;
+  registrationReference?: string;
+  trashTeamFolders?: boolean;
+  participantId?: string;
+  participantOrder?: number;
+}) {
+  return invokeAppsScript<AppsScriptDeleteResponse>('deleteDocuments', {
+    fileIds: params.fileIds.filter(Boolean),
+    ...(params.teamId ? { teamId: params.teamId } : {}),
+    ...(params.registrationReference ? { registrationReference: params.registrationReference } : {}),
+    ...(params.trashTeamFolders ? { trashTeamFolders: true } : {}),
+    ...(params.participantId ? { participantId: params.participantId } : {}),
+    ...(params.participantOrder ? { participantOrder: params.participantOrder } : {}),
+  });
 }

@@ -7,6 +7,9 @@ export const MAX_PARTICIPANT_CAPACITY = 2000;
 
 export const HOST_COLLEGE_NAME = 'Sree Sakthi Engineering College';
 
+export const ORGANIZER_CONTACT_EMAIL = 'contact.cyra.ctf@gmail.com';
+export const ORGANIZER_CONTACT_PHONE: string = '';
+
 export const ALLOWED_ID_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 export const ALLOWED_PAYMENT_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB client pre-compression cap
@@ -38,6 +41,8 @@ export const DEFAULT_EVENT_CONFIG: EventConfig = {
   payment_upi_id: 'cyra-ctf@upi',
   payment_instructions: 'Scan payment_qr.jpeg, pay ₹250 per participant, and upload your transaction ID and screenshot.',
   ctf_platform_url: null,
+  contact_email: ORGANIZER_CONTACT_EMAIL,
+  contact_phone: ORGANIZER_CONTACT_PHONE,
 };
 
 export const TIMELINE_EVENTS = [

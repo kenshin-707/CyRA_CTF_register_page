@@ -33,7 +33,7 @@ function PublicExperience() {
         </Routes>
       </main>
 
-      <Footer />
+      <Footer config={config} />
     </div>
   );
 }

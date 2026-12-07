@@ -26,3 +26,6 @@ npm-debug.log*
 
 # Supabase local temp
 supabase/.temp/
+
+# Local-only dev launcher (never push to GitHub)
+local_host.py

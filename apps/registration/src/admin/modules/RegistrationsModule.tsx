@@ -7,6 +7,7 @@ import {
   History,
   Search,
   ShieldCheck,
+  Trash2,
   X,
   XCircle,
 } from 'lucide-react';
@@ -25,6 +26,8 @@ import {
   exportRegistrationsToCsv,
   exportRegistrationsToExcel,
   fetchRegistrationHistory,
+  removeParticipant,
+  removeTeam,
   reviewTeamPaymentAndRegistration,
 } from '../services/adminService';
 
@@ -98,6 +101,66 @@ export function RegistrationsModule({
       await onReload();
     } catch (err) {
       onNotice('err', err instanceof Error ? err.message : 'Decision update failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRemoveTeam = async (team: TeamRecord) => {
+    const confirmed = window.confirm(
+      `Remove team "${team.team_name}" (${team.registration_reference})?\n\nThis will permanently delete the team, all ${team.team_size} participant(s), credentials, payment record, and Google Drive photos.`
+    );
+    if (!confirmed) return;
+
+    setBusy(true);
+    try {
+      const res = await removeTeam(team.id);
+      if (selectedTeam?.id === team.id) {
+        setSelectedTeam(null);
+      }
+      if (res.driveCleanupWarning) {
+        onNotice(
+          'ok',
+          `Removed team ${team.team_name} from database (${res.driveCleanupWarning}).`
+        );
+      } else {
+        onNotice(
+          'ok',
+          `Removed team ${team.team_name} and trashed ${res.trashedDriveFiles} Drive file(s) / ${res.trashedDriveFolders} folder(s).`
+        );
+      }
+      await onReload();
+    } catch (err) {
+      onNotice('err', err instanceof Error ? err.message : 'Failed to remove team');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRemoveParticipant = async (team: TeamRecord, participantId: string, fullName: string) => {
+    const isLast = (team.participants?.length ?? team.team_size) <= 1;
+    const confirmed = window.confirm(
+      isLast
+        ? `Remove ${fullName}? Since they are the only member of "${team.team_name}", this will delete the entire team, payment record, and all Drive photos.`
+        : `Remove participant ${fullName} from team "${team.team_name}"?\n\nThis will permanently delete their participant data, CTF credentials, and College ID photo.`
+    );
+    if (!confirmed) return;
+
+    setBusy(true);
+    try {
+      const res = await removeParticipant(participantId);
+      setSelectedTeam(null);
+      if (res.driveCleanupWarning) {
+        onNotice('ok', `Removed ${fullName} from database (${res.driveCleanupWarning}).`);
+      } else {
+        onNotice(
+          'ok',
+          `Removed ${fullName}${res.teamDeleted ? ' and team' : ''} (trashed ${res.trashedDriveFiles} Drive file(s)).`
+        );
+      }
+      await onReload();
+    } catch (err) {
+      onNotice('err', err instanceof Error ? err.message : 'Failed to remove participant');
     } finally {
       setBusy(false);
     }
@@ -208,14 +271,26 @@ export function RegistrationsModule({
                 <td className="p-3.5"><StatusBadge status={team.payment_status} /></td>
                 <td className="p-3.5"><StatusBadge status={team.registration_status} /></td>
                 <td className="p-3.5 text-right">
-                  <button
-                    type="button"
-                    onClick={() => void openReview(team)}
-                    className="inline-flex items-center gap-1 rounded-lg bg-[#5B3DF5] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#8B75FF]"
-                  >
-                    <Eye className="h-3.5 w-3.5" />
-                    Inspect
-                  </button>
+                  <div className="inline-flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void openReview(team)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#5B3DF5] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#8B75FF] disabled:opacity-50"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      Inspect
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleRemoveTeam(team)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 disabled:opacity-50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Remove
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}
@@ -295,11 +370,22 @@ export function RegistrationsModule({
                   const idDoc = findActiveDoc(selectedTeam, 'college_id', p.id);
                   return (
                     <div key={p.id} className="rounded-lg border border-[#8B75FF]/15 bg-[#151126] p-2.5">
-                      <div className="flex justify-between">
+                      <div className="flex items-center justify-between gap-2">
                         <strong className="text-white">
                           {p.full_name} {p.is_leader ? '(Leader)' : ''}
                         </strong>
-                        <span className="font-mono text-[#FF9FCA]">@{p.ctf_username}</span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-[#FF9FCA]">@{p.ctf_username}</span>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleRemoveParticipant(selectedTeam, p.id, p.full_name)}
+                            className="inline-flex items-center gap-1 rounded border border-rose-500/40 bg-rose-500/10 px-2 py-0.5 text-[11px] font-semibold text-rose-300 hover:bg-rose-500/20 disabled:opacity-50"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                            Remove
+                          </button>
+                        </div>
                       </div>
                       <div className="text-[#BCAEFF]">{p.email} · {p.phone_number}</div>
                       {idDoc ? (
@@ -361,6 +447,15 @@ export function RegistrationsModule({
                 >
                   <XCircle className="h-4 w-4" />
                   Reject Registration
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleRemoveTeam(selectedTeam)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/50 bg-rose-500/15 px-4 py-2 text-xs font-bold uppercase text-rose-200 hover:bg-rose-500/25 disabled:opacity-50"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  Remove Team &amp; Photos
                 </button>
               </div>
             </div>

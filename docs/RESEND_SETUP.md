@@ -16,7 +16,19 @@ Backend email routes in `/api/emails/*` and `/api/credentials/*` use [Resend](ht
 ```env
 RESEND_API_KEY=re_xxxxxxxxxxxxxxxxxxxxxxxxx
 EMAIL_FROM="CyRA CTF 1.0 <ctf@cyracommunity.org>"
-EMAIL_REPLY_TO=support@cyracommunity.org
+EMAIL_REPLY_TO=contact.cyra.ctf@gmail.com
 EMAIL_DAILY_LIMIT=90
 QUEUE_WORKER_SECRET=your-random-secret
 ```
+
+## Optional: Dedicated Email Apps Script Relay (`contact.cyra.ctf@gmail.com`)
+
+If you prefer sending via Gmail (`contact.cyra.ctf@gmail.com`) without a verified Resend domain, deploy `google-apps-script/email-relay/Code.gs` and `google-apps-script/email-relay/appsscript.json` from the `contact.cyra.ctf@gmail.com` account, set `APPS_SCRIPT_SHARED_SECRET` in Script Properties, and configure:
+
+```env
+EMAIL_APPS_SCRIPT_WEB_APP_URL=https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec
+EMAIL_APPS_SCRIPT_SHARED_SECRET=same-64-char-hex-secret
+EMAIL_REPLY_TO=contact.cyra.ctf@gmail.com
+```
+
+When `EMAIL_APPS_SCRIPT_WEB_APP_URL` is set, the backend sends all confirmation and credential emails through that Apps Script relay (while keeping `APPS_SCRIPT_WEB_APP_URL` for Google Drive ID uploads). Resend credentials (`RESEND_API_KEY` and `EMAIL_FROM`) become optional.

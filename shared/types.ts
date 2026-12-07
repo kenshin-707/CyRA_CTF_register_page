@@ -49,6 +49,8 @@ export interface EventConfig {
   payment_upi_id: string | null;
   payment_instructions: string | null;
   ctf_platform_url: string | null;
+  contact_email?: string | null;
+  contact_phone?: string | null;
 }
 
 export interface ParticipantFormInput {
@@ -75,6 +77,9 @@ export interface RegistrationConfirmation {
   leader_name: string;
   acknowledgement_sent?: boolean;
   acknowledgement_queued?: boolean;
+  credentials_generated?: number;
+  credentials_emails_sent?: number;
+  credentials_emails_failed?: number;
 }
 
 export interface TeamRecord {

@@ -5,6 +5,7 @@ import {
   exportCredentialsCsv,
   generateCredentialsForApprovedParticipants,
   listCredentialStatusesSafe,
+  revealCredentialsForAdmin,
   sendCredentialEmails,
   updatePlatformProvisioningStatus,
 } from '../services/credentialService.js';
@@ -124,6 +125,37 @@ credentialsRouter.post('/export-csv', requireAdmin(['super_admin', 'admin']), as
     res.setHeader('X-Export-Record-Count', String(recordCount));
     res.setHeader('Cache-Control', 'no-store');
     res.send(csv);
+  } catch (err) {
+    next(err);
+  }
+});
+
+credentialsRouter.post('/reveal', requireAdmin(['super_admin', 'admin']), async (req, res, next) => {
+  try {
+    const body = z
+      .object({
+        adminPassword: z.string().min(6, 'Administrator password re-verification is required'),
+        credentialIds: z.array(z.string().uuid()).min(1).optional(),
+        category: z.enum(['internal', 'external']).optional(),
+      })
+      .parse(req.body ?? {});
+
+    const passwordValid = await verifyAdminStepUpPassword(req.admin!.email, body.adminPassword);
+    if (!passwordValid) {
+      res.status(403).json({ error: 'Step-up authentication failed: invalid administrator password' });
+      return;
+    }
+
+    const revealed = await revealCredentialsForAdmin({
+      admin: req.admin!,
+      credentialIds: body.credentialIds,
+      category: body.category,
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent'),
+    });
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ credentials: revealed });
   } catch (err) {
     next(err);
   }

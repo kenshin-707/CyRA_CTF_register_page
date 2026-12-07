@@ -25,8 +25,20 @@ interface SakuraCanvasProps {
   intensity?: 'normal' | 'burst';
 }
 
-const DARK_TINTS = ['#FF9FCA', '#E11D6D', '#C80858', '#BCAEFF', '#FF6B9E'];
-const LIGHT_TINTS = ['#F7A9C4', '#C80858', '#E11D6D', '#D9C8FF', '#F48FB1'];
+const DARK_TINTS = [
+  { top: '#FF6BA6', bottom: '#FFC2DD' },
+  { top: '#E11D6D', bottom: '#FF8FBA' },
+  { top: '#FF5296', bottom: '#FFB3D4' },
+  { top: '#D4145A', bottom: '#FF7EB3' },
+  { top: '#FF7DB5', bottom: '#FFD1E6' },
+];
+const LIGHT_TINTS = [
+  { top: '#D61866', bottom: '#FF8BB8' },
+  { top: '#E11D6D', bottom: '#FFA1C6' },
+  { top: '#C80858', bottom: '#F472A8' },
+  { top: '#E83A80', bottom: '#FFB3D1' },
+  { top: '#D9266F', bottom: '#FF99C2' },
+];
 
 export function SakuraCanvas({ theme, intensity = 'normal' }: SakuraCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -80,26 +92,27 @@ export function SakuraCanvas({ theme, intensity = 'normal' }: SakuraCanvasProps)
         swayPhase: Math.random() * Math.PI * 2,
         swayFreq: 0.008 + Math.random() * 0.014,
         swayAmp: 0.35 + Math.random() * 0.75,
-        opacity: (0.3 + depth * 0.58) * (theme === 'light' ? 0.86 : 0.92),
-        tintIndex: Math.floor(Math.random() * 5),
+        opacity: (0.42 + depth * 0.48) * (theme === 'light' ? 0.9 : 0.95),
+        tintIndex: Math.floor(Math.random() * DARK_TINTS.length),
       };
     };
 
     const petals: Petal[] = Array.from({ length: petalCount }, () => createPetal(false));
     let time = 0;
 
-    const drawPetal = (p: Petal, tints: string[]) => {
+    const drawPetal = (p: Petal, tints: typeof DARK_TINTS) => {
       const scaleY = 0.45 + 0.55 * Math.abs(Math.cos(p.flip));
+      const tint = tints[p.tintIndex];
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.rotate(p.rotation);
       ctx.scale(1, scaleY);
       ctx.globalAlpha = p.opacity;
 
-      // Subtle glow for foreground petals
-      if (p.depth > 0.78) {
-        ctx.shadowColor = tints[p.tintIndex];
-        ctx.shadowBlur = 8;
+      // Balanced glow for foreground petals
+      if (p.depth > 0.72) {
+        ctx.shadowColor = tint.top;
+        ctx.shadowBlur = p.depth > 0.85 ? 10 : 6;
       }
 
       const s = p.size;
@@ -113,8 +126,8 @@ export function SakuraCanvas({ theme, intensity = 'normal' }: SakuraCanvasProps)
       ctx.closePath();
 
       const grad = ctx.createLinearGradient(0, -s, 0, s);
-      grad.addColorStop(0, tints[p.tintIndex]);
-      grad.addColorStop(1, theme === 'dark' ? 'rgba(245, 241, 255, 0.75)' : 'rgba(255, 255, 255, 0.88)');
+      grad.addColorStop(0, tint.top);
+      grad.addColorStop(1, tint.bottom);
       ctx.fillStyle = grad;
       ctx.fill();
       ctx.restore();

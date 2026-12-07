@@ -18,7 +18,7 @@ export function HomePage({
       <AboutSection />
       <TimelineSection config={config} />
       <PrizesSection />
-      <LogisticsSection />
+      <LogisticsSection config={config} />
     </div>
   );
 }

@@ -21,6 +21,7 @@ var ALLOWED_OPERATIONS = {
   getDocumentMetadata: true,
   getDocument: true,
   replaceDocument: true,
+  deleteDocuments: true,
 };
 
 function bytesToHex_(bytes) {

@@ -28,7 +28,7 @@ const NAV_ITEMS = [
   { to: '/k3nsh1n/external-participants', label: 'External Participants', icon: Globe },
   { to: '/k3nsh1n/payments', label: 'Payment Verification', icon: CreditCard },
   { to: '/k3nsh1n/documents', label: 'Document Vault', icon: FolderLock },
-  { to: '/k3nsh1n/credentials', label: 'Credential Management', icon: KeyRound },
+  { to: '/k3nsh1n/credentials', label: 'Credentials & Passwords', icon: KeyRound },
   { to: '/k3nsh1n/export', label: 'Credential CSV Export', icon: Download },
   { to: '/k3nsh1n/emails', label: 'Resend Email Manager', icon: Mail },
   { to: '/k3nsh1n/config', label: 'Event Configuration', icon: Sliders },

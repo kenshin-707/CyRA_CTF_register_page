@@ -38,4 +38,27 @@ describe('email queue and Apps Script bridge configuration', () => {
     expect(parsed.appsScriptSharedSecret).toBe('0123456789abcdef0123456789abcdef');
     expect(parsed.googleDriveRootFolderId).toBe('1A2B3C4D5E_ROOT');
   });
+
+  it('allows omitting RESEND_API_KEY and EMAIL_FROM when EMAIL_APPS_SCRIPT_WEB_APP_URL is configured', () => {
+    const { RESEND_API_KEY: _r, EMAIL_FROM: _f, ...withoutResend } = baseEnv;
+    const parsed = loadEnv({
+      ...withoutResend,
+      EMAIL_APPS_SCRIPT_WEB_APP_URL: 'https://script.google.com/macros/s/email123/exec',
+      EMAIL_APPS_SCRIPT_SHARED_SECRET: 'fedcba9876543210fedcba9876543210',
+    });
+    expect(parsed.emailAppsScriptWebAppUrl).toBe('https://script.google.com/macros/s/email123/exec');
+    expect(parsed.emailAppsScriptSharedSecret).toBe('fedcba9876543210fedcba9876543210');
+    expect(parsed.resendApiKey).toBeUndefined();
+    expect(parsed.emailFrom).toBeUndefined();
+  });
+
+  it('rejects EMAIL_APPS_SCRIPT_WEB_APP_URL when no shared secret is available', () => {
+    const { RESEND_API_KEY: _r, EMAIL_FROM: _f, ...withoutResend } = baseEnv;
+    expect(() =>
+      loadEnv({
+        ...withoutResend,
+        EMAIL_APPS_SCRIPT_WEB_APP_URL: 'https://script.google.com/macros/s/email123/exec',
+      })
+    ).toThrow(/EMAIL_APPS_SCRIPT_SHARED_SECRET/);
+  });
 });

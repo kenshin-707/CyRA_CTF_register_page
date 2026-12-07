@@ -4,7 +4,10 @@ import {
   sanitizeStorageFileName,
   validateUploadedFileBuffer,
 } from '../storage/googleDriveService.js';
-import { enqueueAcknowledgementEmail } from './emailQueueService.js';
+import {
+  generateCredentialsForApprovedParticipants,
+  sendCredentialEmails,
+} from './credentialService.js';
 import {
   createParticipantFolderViaAppsScript,
   createTeamFolderViaAppsScript,
@@ -673,7 +676,8 @@ export async function uploadTeamDocument(params: {
 /**
  * Step 3 of registration upload workflow:
  * Confirms all required college IDs and payment proof are stored in Google Drive & Supabase,
- * marks registration as submitted, writes history, and queues confirmation email (90/day cap).
+ * auto-confirms the team registration, generates encrypted CTF credentials for all members,
+ * and automatically dispatches the confirmation email with credentials to each participant.
  */
 export async function finalizeTeamRegistration(teamId: string) {
   const supabase = getSupabaseAdmin();
@@ -734,33 +738,54 @@ export async function finalizeTeamRegistration(teamId: string) {
     throw new Error(`Registration incomplete — missing uploaded document(s): ${missing.join(', ')}`);
   }
 
-  if (team.upload_status !== 'submitted' && team.upload_status !== 'payment_verified') {
+  if (team.registration_status === 'rejected') {
+    throw new Error('This registration has been rejected by an administrator.');
+  }
+
+  const alreadyConfirmed =
+    team.upload_status === 'payment_verified' &&
+    team.payment_status === 'approved' &&
+    team.registration_status === 'approved';
+
+  if (!alreadyConfirmed) {
     await supabase
       .from('teams')
-      .update({ upload_status: 'submitted' })
+      .update({
+        upload_status: 'payment_verified',
+        payment_status: 'approved',
+        registration_status: 'approved',
+      })
       .eq('id', teamId);
+
+    await supabase
+      .from('payments')
+      .update({
+        verification_status: 'approved',
+        verification_notes: 'Auto-confirmed upon registration submission.',
+      })
+      .eq('team_id', teamId);
 
     await supabase.from('registration_history').insert({
       team_id: teamId,
-      action: 'registration_submitted',
-      previous_status: team.upload_status,
-      new_status: 'submitted|pending_verification',
-      notes: `Team registered (${team.team_category}, ${team.team_size} participants, ₹${team.expected_amount_inr}) with ${uploadedDocs.length} private Google Drive document(s) via Apps Script.`,
+      action: 'registration_auto_confirmed',
+      previous_status: `${team.upload_status}|${team.registration_status}`,
+      new_status: 'payment_verified|approved',
+      notes: `Team registration auto-confirmed (${team.team_category}, ${team.team_size} participants, ₹${team.expected_amount_inr}) with ${uploadedDocs.length} private Google Drive document(s) via Apps Script.`,
       actor_email: team.leader_email,
     });
   }
 
-  let acknowledgementSent = false;
-  let acknowledgementQueued = false;
+  let credentialsGenerated = 0;
+  let credentialsEmailsSent = 0;
+  let credentialsEmailsFailed = 0;
   try {
-    const emailRes = await enqueueAcknowledgementEmail({
-      teamId,
-      registrationReference: team.registration_reference as string,
-    });
-    acknowledgementSent = emailRes.sentImmediately;
-    acknowledgementQueued = emailRes.queued;
-  } catch (emailErr) {
-    console.error('[registration] Acknowledgement email enqueue notice:', emailErr);
+    const genResult = await generateCredentialsForApprovedParticipants({ teamId });
+    credentialsGenerated = genResult.generatedCount;
+    const emailResult = await sendCredentialEmails({ teamId, mode: 'all_unsent' });
+    credentialsEmailsSent = emailResult.sentCount;
+    credentialsEmailsFailed = emailResult.failedCount;
+  } catch (credErr) {
+    console.error('[registration] Auto credential generation/email notice:', credErr);
   }
 
   return {
@@ -770,11 +795,14 @@ export async function finalizeTeamRegistration(teamId: string) {
     team_category: team.team_category as 'internal' | 'external',
     team_size: team.team_size as number,
     expected_amount_inr: team.expected_amount_inr as number,
-    payment_status: team.payment_status as 'pending_verification' | 'approved' | 'rejected',
-    registration_status: team.registration_status as 'pending_verification' | 'approved' | 'rejected',
+    payment_status: 'approved' as const,
+    registration_status: 'approved' as const,
     leader_email: team.leader_email as string,
     leader_name: team.leader_name as string,
-    acknowledgement_sent: acknowledgementSent,
-    acknowledgement_queued: acknowledgementQueued,
+    acknowledgement_sent: credentialsEmailsSent > 0 && credentialsEmailsFailed === 0,
+    acknowledgement_queued: false,
+    credentials_generated: credentialsGenerated,
+    credentials_emails_sent: credentialsEmailsSent,
+    credentials_emails_failed: credentialsEmailsFailed,
   };
 }

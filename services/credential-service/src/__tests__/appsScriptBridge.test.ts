@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import http from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resetEnvCache } from '../config/env.js';
+import { sendResendEmail } from '../email/resendClient.js';
 import { createApp } from '../index.js';
 import { canonicalJsonStringify, signAppsScriptRequest } from '../lib/appsScriptAuth.js';
 import {
@@ -226,8 +227,86 @@ describe('Apps Script authentication, bridge client, and admin endpoint protecti
 
       const listRes = await fetch(`http://127.0.0.1:${addr.port}/api/admin/documents`);
       expect(listRes.status).toBe(401);
+
+      const revealRes = await fetch(`http://127.0.0.1:${addr.port}/api/credentials/reveal`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ adminPassword: 'not-authenticated' }),
+      });
+      expect(revealRes.status).toBe(401);
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
+  });
+
+  it('routes sendResendEmail via signed Email Apps Script relay when EMAIL_APPS_SCRIPT_WEB_APP_URL is configured', async () => {
+    process.env.SUPABASE_URL = 'https://example-project.supabase.co';
+    process.env.SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.anon.placeholder';
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.service_role.placeholder';
+    delete process.env.RESEND_API_KEY;
+    delete process.env.EMAIL_FROM;
+    process.env.EMAIL_APPS_SCRIPT_WEB_APP_URL = 'https://script.google.com/macros/s/email_relay_1/exec';
+    process.env.EMAIL_APPS_SCRIPT_SHARED_SECRET = 'email-relay-secret-with-at-least-32-chars';
+    process.env.EMAIL_REPLY_TO = 'contact.cyra.ctf@gmail.com';
+    process.env.CREDENTIAL_ENCRYPTION_KEY = crypto.randomBytes(32).toString('hex');
+    process.env.NODE_ENV = 'test';
+    resetEnvCache();
+
+    let capturedUrl = '';
+    let capturedBody: {
+      operation?: string;
+      signature?: string;
+      payload?: {
+        to?: string;
+        subject?: string;
+        replyTo?: string;
+        senderName?: string;
+        idempotencyKey?: string;
+      };
+    } = {};
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      capturedUrl = String(input);
+      capturedBody = JSON.parse(String(init?.body ?? '{}'));
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          statusCode: 200,
+          data: {
+            sent: true,
+            messageId: 'gas-mail:idem-mail-1',
+            remainingDailyQuota: 99,
+          },
+        }),
+        { status: 200 }
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await sendResendEmail({
+      to: 'participant@example.com',
+      content: {
+        subject: 'CyRA CTF 1.0 Confirmation',
+        text: 'Hello participant',
+        html: '<p>Hello participant</p>',
+      },
+      idempotencyKey: 'idem-mail-1',
+    });
+
+    expect(result).toEqual({
+      success: true,
+      messageId: 'gas-mail:idem-mail-1',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(capturedUrl).toBe('https://script.google.com/macros/s/email_relay_1/exec');
+    expect(capturedBody.operation).toBe('sendEmail');
+    expect(capturedBody.signature).toMatch(/^[0-9a-f]{64}$/);
+    expect(capturedBody.payload).toMatchObject({
+      to: 'participant@example.com',
+      subject: 'CyRA CTF 1.0 Confirmation',
+      replyTo: 'contact.cyra.ctf@gmail.com',
+      senderName: 'CyRA CTF 1.0',
+      idempotencyKey: 'idem-mail-1',
+    });
   });
 });

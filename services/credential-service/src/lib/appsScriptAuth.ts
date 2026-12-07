@@ -9,7 +9,9 @@ export type AppsScriptOperation =
   | 'uploadAdditionalDocument'
   | 'getDocumentMetadata'
   | 'getDocument'
-  | 'replaceDocument';
+  | 'replaceDocument'
+  | 'deleteDocuments'
+  | 'sendEmail';
 
 export interface SignedAppsScriptEnvelope<TPayload = Record<string, unknown>> {
   operation: AppsScriptOperation;

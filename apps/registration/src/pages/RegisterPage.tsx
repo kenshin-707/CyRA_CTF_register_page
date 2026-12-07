@@ -18,7 +18,7 @@ export function RegisterPage({
           Team registration
         </h1>
         <p className="mt-1.5 text-sm text-slate-800 dark:text-[#D5D1E4]">
-          Four steps · 1 to 4 members · ₹250 per participant
+          Five steps · 1 to 4 members · ₹250 per participant
         </p>
       </div>
 

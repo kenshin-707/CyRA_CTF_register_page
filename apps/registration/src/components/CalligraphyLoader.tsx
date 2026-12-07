@@ -674,8 +674,8 @@ export function CalligraphyLoader({ visible, onComplete }: CalligraphyLoaderProp
                     style={{ width: petal.size, height: petal.size * 1.35 }}
                     className={`absolute rounded-tl-full rounded-tr-full rounded-bl-full ${
                       petal.id % 2 === 0
-                        ? 'bg-gradient-to-br from-[#C80858] to-[#FF9FCA]'
-                        : 'bg-gradient-to-br from-[#FF9FCA] to-[#F7A9C4]'
+                        ? 'bg-gradient-to-br from-[#C80858] to-[#FF75AE]'
+                        : 'bg-gradient-to-br from-[#E83A80] to-[#FFA6CA]'
                     }`}
                   />
                 );

@@ -1,3 +1,6 @@
+const DEFAULT_ORGANIZER_CONTACT_EMAIL = 'contact.cyra.ctf@gmail.com';
+const DEFAULT_ORGANIZER_CONTACT_PHONE = '';
+
 function escapeHtml(value: string): string {
   return value
     .replaceAll('&', '&amp;')
@@ -12,7 +15,10 @@ export interface CredentialEmailInput {
   password: string;
   participantName: string;
   teamName: string;
+  captainName: string;
   registrationReference: string;
+  contactEmail?: string;
+  contactPhone?: string;
 }
 
 export interface EmailContent {
@@ -23,26 +29,80 @@ export interface EmailContent {
 
 export function buildCredentialEmail(input: CredentialEmailInput): EmailContent {
   const subject = 'Your CyRA CTF 1.0 Credentials';
+  const contactEmail = input.contactEmail?.trim() || DEFAULT_ORGANIZER_CONTACT_EMAIL;
+  const contactPhone = input.contactPhone?.trim() || DEFAULT_ORGANIZER_CONTACT_PHONE;
+
+  const stayConnectedTextLines = [
+    '**STAY CONNECTED**',
+    'For registration-related queries or technical assistance, contact us at:',
+    ...(contactPhone ? [`ph.no : ${contactPhone}`] : []),
+    contactEmail,
+  ];
 
   const text = [
-    'Welcome to CyRA CTF 1.0!',
+    `Hello ${input.participantName},`,
     '',
-    'Your registration has been approved.',
+    'Greetings from CyRA Community!',
     '',
-    'Your assigned login credentials are:',
+    'Your registration for CyRA CTF 1.0 has been successfully confirmed! 🎉',
     '',
-    `Username: ${input.username}`,
+    'Get ready to test your cybersecurity skills, solve challenging puzzles, and compete with security enthusiasts in the battlefield of Sakura.',
     '',
-    `Password: ${input.password}`,
+    '━━━━━━━━━━━━━━━━━━━━━━',
     '',
-    'Your credentials will be usable once your CTF platform account has been provisioned.',
+    'REGISTRATION CONFIRMATION',
     '',
-    'We look forward to seeing you on the battlefield.',
+    'Your participation has been successfully registered.',
     '',
-    '— CyRA Community',
-    'Department of Cyber Security and AI & ML',
-    'Sree Sakthi Engineering College',
+    '- Event: CyRA CTF 1.0',
+    `- Team Name: ${input.teamName}`,
+    `- Team Captain: ${input.captainName}`,
+    '- Registration Status: CONFIRMED',
+    `- Registration ID: ${input.registrationReference}`,
+    '',
+    '━━━━━━━━━━━━━━━━━━━━━━',
+    '',
+    'YOUR CTF PLATFORM CREDENTIALS',
+    '',
+    'Your CTFd account has been created successfully. Use the credentials below to access the competition platform.',
+    '',
+    `- Username: ${input.username}`,
+    `- Password: ${input.password}`,
+    '',
+    'Important Security Notice:',
+    '- Keep your login credentials confidential.',
+    '- Do not share your password with anyone.',
+    '- Change your password after your first login, if the platform allows it.',
+    '- Your CTFd account is intended for your individual participation.',
+    '',
+    '━━━━━━━━━━━━━━━━━━━━━━',
+    '',
+    'COMPETITION SCHEDULE',
+    '',
+    '- Qualifier Round: January 9, 2027 – 6:00 PM to January 10, 2027 – 6:00 PM',
+    '- Competition Duration: 24 Hours',
+    '- Format: Jeopardy-style CTF',
+    '',
+    'Further instructions regarding the competition and the final round will be communicated through our official channels.',
+    '',
+    '━━━━━━━━━━━━━━━━━━━━━━',
+    '',
+    ...stayConnectedTextLines.map((line) => line.replaceAll('**', '')),
+    '',
+    'We wish you the very best!',
+    '',
+    'Think. Hack. Conquer.',
+    '',
+    'Regards,',
+    'CyRA Organizing Team',
+    'CyRA Community',
+    '',
+    'The Sakura battlefield awaits. 🌸',
   ].join('\n');
+
+  const phoneHtml = contactPhone
+    ? `<div style="margin:6px 0 4px;font-size:14px;color:#F5F1FF;">ph.no : <strong>${escapeHtml(contactPhone)}</strong></div>`
+    : '';
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -59,51 +119,121 @@ export function buildCredentialEmail(input: CredentialEmailInput): EmailContent 
           <tr>
             <td style="padding:28px 32px 20px;border-bottom:1px solid #2b2050;background:radial-gradient(circle at top right,rgba(255,159,202,0.16),transparent 60%);">
               <div style="font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#FF9FCA;font-weight:700;">
-                THE CYRA COMMUNITY PRESENTS
+                THE CYRA COMMUNITY
               </div>
               <h1 style="margin:8px 0 4px;font-size:26px;letter-spacing:0.06em;color:#F5F1FF;">
                 CyRA CTF 1.0
               </h1>
               <div style="font-size:13px;color:#BCAEFF;">
-                The Battlefield of Sakura Awaits · Team ${escapeHtml(input.teamName)} (${escapeHtml(input.registrationReference)})
+                Registration Confirmation &amp; Platform Credentials
               </div>
             </td>
           </tr>
           <tr>
             <td style="padding:28px 32px;">
-              <p style="margin:0 0 14px;font-size:16px;line-height:1.6;color:#F5F1FF;">
-                Welcome to CyRA CTF 1.0!
+              <p style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#F5F1FF;">
+                Hello <strong>${escapeHtml(input.participantName)}</strong>,
               </p>
-              <p style="margin:0 0 18px;font-size:15px;line-height:1.6;color:#BCAEFF;">
-                Hello <strong style="color:#F5F1FF;">${escapeHtml(input.participantName)}</strong>, your registration has been approved.
+              <p style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#F5F1FF;">
+                Greetings from <strong>CyRA Community!</strong>
               </p>
-              <p style="margin:0 0 12px;font-size:14px;color:#F5F1FF;font-weight:600;">
-                Your assigned login credentials are:
+              <p style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#F5F1FF;">
+                Your registration for <strong>CyRA CTF 1.0</strong> has been successfully confirmed! 🎉
               </p>
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#090814;border:1px solid #8B75FF;border-radius:12px;margin:0 0 20px;">
-                <tr>
-                  <td style="padding:18px 20px;">
-                    <div style="margin-bottom:12px;">
-                      <span style="display:block;font-size:11px;text-transform:uppercase;letter-spacing:0.14em;color:#FF9FCA;margin-bottom:4px;">Username</span>
-                      <code style="font-family:'JetBrains Mono','Fira Code',monospace;font-size:16px;color:#F5F1FF;background:#151126;padding:6px 10px;border-radius:6px;display:inline-block;">${escapeHtml(input.username)}</code>
-                    </div>
-                    <div>
-                      <span style="display:block;font-size:11px;text-transform:uppercase;letter-spacing:0.14em;color:#FF9FCA;margin-bottom:4px;">Password</span>
-                      <code style="font-family:'JetBrains Mono','Fira Code',monospace;font-size:16px;color:#F5F1FF;background:#151126;padding:6px 10px;border-radius:6px;display:inline-block;">${escapeHtml(input.password)}</code>
-                    </div>
-                  </td>
-                </tr>
-              </table>
-              <div style="padding:14px 16px;border-left:3px solid #FF9FCA;background-color:rgba(255,159,202,0.08);border-radius:0 8px 8px 0;margin-bottom:20px;font-size:14px;line-height:1.55;color:#F5F1FF;">
-                Your credentials will be usable once your CTF platform account has been provisioned.
+              <p style="margin:0 0 22px;font-size:14px;line-height:1.6;color:#BCAEFF;">
+                Get ready to test your cybersecurity skills, solve challenging puzzles, and compete with security enthusiasts in the battlefield of Sakura.
+              </p>
+
+              <!-- REGISTRATION CONFIRMATION -->
+              <div style="border-top:1px solid #2b2050;padding-top:18px;margin-bottom:20px;">
+                <div style="font-size:12px;letter-spacing:0.16em;text-transform:uppercase;color:#FF9FCA;font-weight:700;margin-bottom:6px;">
+                  REGISTRATION CONFIRMATION
+                </div>
+                <p style="margin:0 0 12px;font-size:14px;color:#BCAEFF;">
+                  Your participation has been successfully registered.
+                </p>
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="8" style="background:#090814;border:1px solid #2b2050;border-radius:10px;font-size:13px;">
+                  <tr><td style="color:#BCAEFF;">Event</td><td style="color:#F5F1FF;font-weight:600;" align="right">CyRA CTF 1.0</td></tr>
+                  <tr><td style="color:#BCAEFF;">Team Name</td><td style="color:#F5F1FF;font-weight:600;" align="right">${escapeHtml(input.teamName)}</td></tr>
+                  <tr><td style="color:#BCAEFF;">Team Captain</td><td style="color:#F5F1FF;font-weight:600;" align="right">${escapeHtml(input.captainName)}</td></tr>
+                  <tr><td style="color:#BCAEFF;">Registration Status</td><td style="color:#6EE7B7;font-weight:700;" align="right">CONFIRMED</td></tr>
+                  <tr><td style="color:#BCAEFF;">Registration ID</td><td style="color:#FF9FCA;font-weight:700;" align="right">${escapeHtml(input.registrationReference)}</td></tr>
+                </table>
               </div>
-              <p style="margin:0 0 24px;font-size:15px;line-height:1.6;color:#BCAEFF;">
-                We look forward to seeing you on the battlefield.
+
+              <!-- YOUR CTF PLATFORM CREDENTIALS -->
+              <div style="border-top:1px solid #2b2050;padding-top:18px;margin-bottom:20px;">
+                <div style="font-size:12px;letter-spacing:0.16em;text-transform:uppercase;color:#FF9FCA;font-weight:700;margin-bottom:6px;">
+                  YOUR CTF PLATFORM CREDENTIALS
+                </div>
+                <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#BCAEFF;">
+                  Your CTFd account has been created successfully. Use the credentials below to access the competition platform.
+                </p>
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#090814;border:1px solid #8B75FF;border-radius:12px;margin:0 0 16px;">
+                  <tr>
+                    <td style="padding:18px 20px;">
+                      <div style="margin-bottom:12px;">
+                        <span style="display:block;font-size:11px;text-transform:uppercase;letter-spacing:0.14em;color:#FF9FCA;margin-bottom:4px;">Username</span>
+                        <code style="font-family:'JetBrains Mono','Fira Code',monospace;font-size:16px;color:#F5F1FF;background:#151126;padding:6px 10px;border-radius:6px;display:inline-block;">${escapeHtml(input.username)}</code>
+                      </div>
+                      <div>
+                        <span style="display:block;font-size:11px;text-transform:uppercase;letter-spacing:0.14em;color:#FF9FCA;margin-bottom:4px;">Password</span>
+                        <code style="font-family:'JetBrains Mono','Fira Code',monospace;font-size:16px;color:#F5F1FF;background:#151126;padding:6px 10px;border-radius:6px;display:inline-block;">${escapeHtml(input.password)}</code>
+                      </div>
+                    </td>
+                  </tr>
+                </table>
+                <div style="padding:14px 16px;border-left:3px solid #FF9FCA;background-color:rgba(255,159,202,0.08);border-radius:0 8px 8px 0;font-size:13px;line-height:1.6;color:#F5F1FF;">
+                  <strong style="display:block;margin-bottom:6px;color:#FF9FCA;">Important Security Notice:</strong>
+                  <ul style="margin:0;padding-left:18px;">
+                    <li>Keep your login credentials confidential.</li>
+                    <li>Do not share your password with anyone.</li>
+                    <li>Change your password after your first login, if the platform allows it.</li>
+                    <li>Your CTFd account is intended for your individual participation.</li>
+                  </ul>
+                </div>
+              </div>
+
+              <!-- COMPETITION SCHEDULE -->
+              <div style="border-top:1px solid #2b2050;padding-top:18px;margin-bottom:20px;">
+                <div style="font-size:12px;letter-spacing:0.16em;text-transform:uppercase;color:#FF9FCA;font-weight:700;margin-bottom:8px;">
+                  COMPETITION SCHEDULE
+                </div>
+                <ul style="margin:0 0 10px;padding-left:18px;font-size:14px;line-height:1.7;color:#F5F1FF;">
+                  <li><strong>Qualifier Round:</strong> January 9, 2027 – 6:00 PM to January 10, 2027 – 6:00 PM</li>
+                  <li><strong>Competition Duration:</strong> 24 Hours</li>
+                  <li><strong>Format:</strong> Jeopardy-style CTF</li>
+                </ul>
+                <p style="margin:0;font-size:13px;line-height:1.6;color:#BCAEFF;">
+                  Further instructions regarding the competition and the final round will be communicated through our official channels.
+                </p>
+              </div>
+
+              <!-- STAY CONNECTED -->
+              <div style="border-top:1px solid #2b2050;padding-top:18px;margin-bottom:22px;">
+                <div style="font-size:12px;letter-spacing:0.16em;text-transform:uppercase;color:#FF9FCA;font-weight:700;margin-bottom:6px;">
+                  STAY CONNECTED
+                </div>
+                <p style="margin:0 0 6px;font-size:14px;line-height:1.6;color:#BCAEFF;">
+                  For registration-related queries or technical assistance, contact us at:
+                </p>
+                ${phoneHtml}
+                <div style="font-size:14px;">
+                  <a href="mailto:${escapeHtml(contactEmail)}" style="color:#FF9FCA;font-weight:700;text-decoration:none;">${escapeHtml(contactEmail)}</a>
+                </div>
+              </div>
+
+              <p style="margin:0 0 8px;font-size:14px;line-height:1.6;color:#F5F1FF;">
+                We wish you the very best!
               </p>
-              <p style="margin:0;font-size:13px;line-height:1.6;color:#BCAEFF;border-top:1px solid #2b2050;padding-top:18px;">
-                <strong style="color:#FF9FCA;">— CyRA Community</strong><br />
-                Department of Cyber Security and AI &amp; ML<br />
-                Sree Sakthi Engineering College
+              <p style="margin:0 0 16px;font-size:14px;font-weight:700;letter-spacing:0.06em;color:#FF9FCA;">
+                Think. Hack. Conquer.
+              </p>
+              <p style="margin:0;font-size:13px;line-height:1.65;color:#BCAEFF;border-top:1px solid #2b2050;padding-top:16px;">
+                Regards,<br />
+                <strong style="color:#F5F1FF;">CyRA Organizing Team</strong><br />
+                CyRA Community<br /><br />
+                <em style="color:#FF9FCA;">The Sakura battlefield awaits. 🌸</em>
               </p>
             </td>
           </tr>
@@ -125,11 +255,15 @@ export interface AcknowledgementEmailInput {
   expectedAmountInr: number;
   leaderName: string;
   transactionId: string;
+  contactEmail?: string;
+  contactPhone?: string;
 }
 
 export function buildAcknowledgementEmail(input: AcknowledgementEmailInput): EmailContent {
   const subject = `CyRA CTF 1.0 Registration Received — ${input.registrationReference}`;
   const categoryLabel = input.teamCategory === 'internal' ? 'Internal Team (Sree Sakthi Engineering College)' : 'External Team';
+  const contactEmail = input.contactEmail?.trim() || DEFAULT_ORGANIZER_CONTACT_EMAIL;
+  const contactPhone = input.contactPhone?.trim() || DEFAULT_ORGANIZER_CONTACT_PHONE;
 
   const text = [
     `Hello ${input.leaderName},`,
@@ -154,10 +288,18 @@ export function buildAcknowledgementEmail(input: AcknowledgementEmailInput): Ema
     '- Offline Finals (King of the Hill): January 23, 10 AM – 6 PM (Tentative)',
     '- Award Ceremony: January 23, 6 PM – 7 PM at Convention Center',
     '',
+    'Organizer Contact Details:',
+    ...(contactPhone ? [`ph.no : ${contactPhone}`] : []),
+    `Email: ${contactEmail}`,
+    '',
     '— CyRA Community',
     'Department of Cyber Security and AI & ML',
     'Sree Sakthi Engineering College',
   ].join('\n');
+
+  const phoneHtml = contactPhone
+    ? `ph.no : <strong style="color:#F5F1FF;">${escapeHtml(contactPhone)}</strong><br />`
+    : '';
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -191,8 +333,13 @@ export function buildAcknowledgementEmail(input: AcknowledgementEmailInput): Ema
                 <tr><td style="color:#BCAEFF;">Calculated Fee</td><td style="color:#FF9FCA;font-weight:700;" align="right">₹${input.expectedAmountInr}</td></tr>
                 <tr><td style="color:#BCAEFF;">Transaction ID</td><td style="color:#F5F1FF;" align="right">${escapeHtml(input.transactionId)}</td></tr>
               </table>
-              <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#BCAEFF;">
+              <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#BCAEFF;">
                 Platform credentials will be generated and emailed to each team member after administrator approval.
+              </p>
+              <p style="margin:0 0 20px;font-size:13px;line-height:1.6;color:#BCAEFF;">
+                <strong style="color:#F5F1FF;">Organizer Contact:</strong><br />
+                ${phoneHtml}
+                <a href="mailto:${escapeHtml(contactEmail)}" style="color:#FF9FCA;font-weight:600;text-decoration:none;">${escapeHtml(contactEmail)}</a>
               </p>
               <p style="margin:0;font-size:13px;line-height:1.6;color:#BCAEFF;border-top:1px solid #2b2050;padding-top:16px;">
                 <strong style="color:#FF9FCA;">— CyRA Community</strong><br />

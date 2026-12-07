@@ -38,6 +38,8 @@ export function EventConfigModule({
         payment_upi_id: config.payment_upi_id,
         payment_instructions: config.payment_instructions,
         ctf_platform_url: config.ctf_platform_url,
+        contact_email: config.contact_email ?? 'contact.cyra.ctf@gmail.com',
+        contact_phone: config.contact_phone ?? '',
       });
       setConfig(updated);
       onNotice('ok', 'Event configuration updated in Supabase.');
@@ -65,7 +67,7 @@ export function EventConfigModule({
       <div>
         <h2 className="font-orbitron text-xl font-bold text-white">Event Configuration</h2>
         <p className="text-xs text-[#BCAEFF]">
-          Manage live registration availability, January 2027 deadline, payment QR path, and CTF platform URL.
+          Manage live registration availability, January 2027 deadline, organizer contact details, payment QR path, and CTF platform URL.
         </p>
       </div>
 
@@ -133,6 +135,32 @@ export function EventConfigModule({
               type="text"
               value={config.payment_upi_id ?? ''}
               onChange={(e) => setConfig({ ...config, payment_upi_id: e.target.value })}
+              className="admin-input mt-1.5 font-mono"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold uppercase text-[#BCAEFF]">
+              Organizer Contact Email
+            </label>
+            <input
+              type="email"
+              value={config.contact_email ?? 'contact.cyra.ctf@gmail.com'}
+              onChange={(e) => setConfig({ ...config, contact_email: e.target.value })}
+              placeholder="contact.cyra.ctf@gmail.com"
+              className="admin-input mt-1.5"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold uppercase text-[#BCAEFF]">
+              Organizer Phone Number(s)
+            </label>
+            <input
+              type="text"
+              value={config.contact_phone ?? ''}
+              onChange={(e) => setConfig({ ...config, contact_phone: e.target.value })}
+              placeholder="+91 98765 43210"
               className="admin-input mt-1.5 font-mono"
             />
           </div>
