@@ -76,12 +76,22 @@ export function HeroSection({
               THE CYRA COMMUNITY PRESENTS
             </div>
 
-            <h1 className="mt-6 font-orbitron text-4xl font-black tracking-tight text-deep-violet dark:text-dark-text sm:text-6xl lg:text-7xl">
-              CyRA{' '}
-              <span className="bg-gradient-to-r from-indigo-brand via-[#94226E] to-raspberry bg-clip-text text-transparent dark:from-dark-primary dark:via-[#C8438C] dark:to-raspberry-bright">
-                CTF 1.0
-              </span>
-            </h1>
+            <div className="mt-6 flex flex-wrap items-center gap-5 sm:gap-6">
+              <div className="h-24 w-24 shrink-0 overflow-hidden rounded-2xl border border-indigo-brand/35 bg-[#04070D] p-1 shadow-cyber-glow ring-1 ring-white/15 dark:border-dark-primary/50 sm:h-28 sm:w-28">
+                <img
+                  src="/cyra_logo.jpeg"
+                  alt="CyRA Community Logo"
+                  className="h-full w-full rounded-xl object-cover object-center"
+                />
+              </div>
+
+              <h1 className="font-orbitron text-4xl font-black tracking-tight text-deep-violet dark:text-dark-text sm:text-6xl lg:text-7xl">
+                CyRA{' '}
+                <span className="bg-gradient-to-r from-indigo-brand via-[#94226E] to-raspberry bg-clip-text text-transparent dark:from-dark-primary dark:via-[#C8438C] dark:to-raspberry-bright">
+                  CTF 1.0
+                </span>
+              </h1>
+            </div>
 
             <h3 className="mt-4 font-jp text-xl font-semibold tracking-wide text-deep-violet/90 dark:text-dark-lavender sm:text-2xl">
               The Battlefield of Sakura Awaits
