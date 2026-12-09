@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import type { EventConfig, PublicRegistrationStats } from '../lib/types';
 import { RegistrationWizard } from '../registration/RegistrationWizard';
 
@@ -8,6 +9,10 @@ export function RegisterPage({
   config: EventConfig;
   stats: PublicRegistrationStats | null;
 }) {
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
   return (
     <div className="relative z-20 mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:px-8">
       <div className="mb-8">

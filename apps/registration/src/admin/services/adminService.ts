@@ -1,14 +1,18 @@
 import ExcelJS from 'exceljs';
 import type {
   AdminAuditLogRecord,
+  AdminDashboardSummary,
   AdminUserRecord,
   CredentialExportAuditLog,
   CredentialStatusRecord,
   DocumentVerificationStatus,
+  EmailAuditRecord,
   EmailQueueSummary,
   EventConfig,
+  PaginatedResponse,
   PaymentStatus,
   PlatformProvisioningStatus,
+  PublicRegistrationStats,
   RegistrationDocumentRecord,
   RegistrationHistoryRecord,
   RegistrationStatus,
@@ -91,9 +95,152 @@ export async function getAccessToken(): Promise<string> {
   return token;
 }
 
-export async function fetchAllTeamsWithDetails(): Promise<TeamRecord[]> {
+export interface DashboardSummaryResponse {
+  summary: AdminDashboardSummary;
+  registration_state: PublicRegistrationStats;
+  outgoing_emails_enabled: boolean;
+  recent_teams: TeamRecord[];
+}
+
+export interface TeamDetailResponse {
+  team: TeamRecord;
+  history: RegistrationHistoryRecord[];
+  credentials: Array<{
+    id: string;
+    participant_id: string;
+    platform_username: string;
+    credential_status: string;
+    email_delivery_status: string;
+    platform_provisioning_status: string;
+    email_attempts: number;
+    last_email_error: string | null;
+    generated_at: string;
+    email_sent_at: string | null;
+  }>;
+  emails: EmailAuditRecord[];
+}
+
+export async function fetchAdminDashboardSummary(): Promise<DashboardSummaryResponse> {
+  const token = await getAccessToken();
+  const res = await fetch(apiUrl('/api/admin/dashboard-summary'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return parseAdminApiResponse<DashboardSummaryResponse & { error?: string }>(
+    res,
+    'Failed to load dashboard summary'
+  );
+}
+
+export async function fetchPaginatedTeams(params: {
+  category?: TeamCategory;
+  registrationStatus?: RegistrationStatus;
+  paymentStatus?: PaymentStatus;
+  search?: string;
+  page?: number;
+  pageSize?: number;
+}): Promise<PaginatedResponse<TeamRecord>> {
+  const token = await getAccessToken();
+  const qs = new URLSearchParams();
+  if (params.category) qs.set('category', params.category);
+  if (params.registrationStatus) qs.set('registrationStatus', params.registrationStatus);
+  if (params.paymentStatus) qs.set('paymentStatus', params.paymentStatus);
+  if (params.search?.trim()) qs.set('search', params.search.trim());
+  qs.set('page', String(params.page ?? 1));
+  qs.set('pageSize', String(params.pageSize ?? 20));
+
+  const res = await fetch(apiUrl(`/api/admin/teams?${qs.toString()}`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return parseAdminApiResponse<PaginatedResponse<TeamRecord> & { error?: string }>(
+    res,
+    'Failed to load paginated teams'
+  );
+}
+
+export async function fetchTeamDetail(teamId: string): Promise<TeamDetailResponse> {
+  const token = await getAccessToken();
+  const res = await fetch(apiUrl(`/api/admin/teams/${teamId}`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return parseAdminApiResponse<TeamDetailResponse & { error?: string }>(
+    res,
+    'Failed to load team details'
+  );
+}
+
+export async function confirmTeamPayment(
+  teamId: string,
+  notes?: string
+): Promise<{
+  team_id: string;
+  already_confirmed: boolean;
+  payment_status: PaymentStatus;
+  registration_status: RegistrationStatus;
+  credentials_generated: number;
+  credentials_skipped: number;
+  email: {
+    queued: boolean;
+    alreadySent: boolean;
+    sentImmediately: boolean;
+    outgoingEmailsEnabled: boolean;
+    error?: string;
+  };
+}> {
+  const token = await getAccessToken();
+  const res = await fetch(apiUrl(`/api/admin/teams/${teamId}/confirm-payment`), {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(notes ? { notes } : {}),
+  });
+  return parseAdminApiResponse<{
+    team_id: string;
+    already_confirmed: boolean;
+    payment_status: PaymentStatus;
+    registration_status: RegistrationStatus;
+    credentials_generated: number;
+    credentials_skipped: number;
+    email: {
+      queued: boolean;
+      alreadySent: boolean;
+      sentImmediately: boolean;
+      outgoingEmailsEnabled: boolean;
+      error?: string;
+    };
+    error?: string;
+  }>(res, 'Failed to confirm payment');
+}
+
+export async function fetchDocumentVaultPaginated(params: {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  documentType?: string;
+  verificationStatus?: string;
+}): Promise<PaginatedResponse<TeamRecord>> {
+  const token = await getAccessToken();
+  const qs = new URLSearchParams();
+  qs.set('page', String(params.page ?? 1));
+  qs.set('pageSize', String(params.pageSize ?? 15));
+  if (params.search?.trim()) qs.set('search', params.search.trim());
+  if (params.documentType && params.documentType !== 'all') qs.set('documentType', params.documentType);
+  if (params.verificationStatus && params.verificationStatus !== 'all') {
+    qs.set('verificationStatus', params.verificationStatus);
+  }
+  const res = await fetch(apiUrl(`/api/admin/documents/vault?${qs.toString()}`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return parseAdminApiResponse<PaginatedResponse<TeamRecord> & { error?: string }>(
+    res,
+    'Failed to load document vault'
+  );
+}
+
+export async function fetchAllTeamsWithDetails(category?: TeamCategory): Promise<TeamRecord[]> {
   const supabase = getSupabaseClient();
-  const { data, error } = await supabase
+  let query = supabase
     .from('teams')
     .select(
       `
@@ -104,6 +251,10 @@ export async function fetchAllTeamsWithDetails(): Promise<TeamRecord[]> {
     `
     )
     .order('created_at', { ascending: false });
+  if (category) {
+    query = query.eq('team_category', category);
+  }
+  const { data, error } = await query;
 
   if (error) throw new Error(`Failed to fetch teams: ${error.message}`);
   return (data ?? []) as TeamRecord[];
@@ -300,19 +451,29 @@ export async function fetchEventConfig(): Promise<EventConfig | null> {
   return (data as EventConfig) ?? null;
 }
 
-export async function updateEventConfig(id: string, patch: Partial<EventConfig>): Promise<EventConfig> {
-  const supabase = getSupabaseClient();
-  const { data, error } = await supabase
-    .from('event_config')
-    .update(patch)
-    .eq('id', id)
-    .select('*')
-    .single();
-  if (error) throw new Error(error.message);
-  return data as EventConfig;
+export async function updateEventConfig(_id: string, patch: Partial<EventConfig>): Promise<EventConfig> {
+  const token = await getAccessToken();
+  const res = await fetch(apiUrl('/api/admin/event-config'), {
+    method: 'PATCH',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(patch),
+  });
+  const data = await parseAdminApiResponse<{ config?: EventConfig; error?: string }>(
+    res,
+    'Failed to update event configuration'
+  );
+  if (!data.config) {
+    throw new Error(data.error || 'Failed to update event configuration');
+  }
+  return data.config;
 }
 
-export async function toggleRegistrationOpen(registrationOpen: boolean): Promise<EventConfig> {
+export async function toggleRegistrationOpen(
+  registrationOpen: boolean
+): Promise<{ config: EventConfig; registration_state: PublicRegistrationStats }> {
   const token = await getAccessToken();
   const res = await fetch(apiUrl('/api/admin/event-config/toggle-registration'), {
     method: 'POST',
@@ -323,29 +484,67 @@ export async function toggleRegistrationOpen(registrationOpen: boolean): Promise
     body: JSON.stringify({ registrationOpen }),
   });
 
-  const data = await parseAdminApiResponse<{ config?: EventConfig; error?: string }>(
-    res,
-    'Failed to toggle registration status'
-  );
-  if (!data.config) {
+  const data = await parseAdminApiResponse<{
+    config?: EventConfig;
+    registration_state?: PublicRegistrationStats;
+    error?: string;
+  }>(res, 'Failed to toggle registration status');
+  if (!data.config || !data.registration_state) {
     throw new Error(data.error || 'Failed to toggle registration status');
   }
-  return data.config;
+  return { config: data.config, registration_state: data.registration_state };
+}
+
+export async function toggleOutgoingEmailsEnabled(
+  enabled: boolean
+): Promise<{ outgoing_emails_enabled: boolean; config: EventConfig }> {
+  const token = await getAccessToken();
+  const res = await fetch(apiUrl('/api/admin/event-config/toggle-outgoing-emails'), {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ enabled }),
+  });
+  return parseAdminApiResponse<{
+    outgoing_emails_enabled: boolean;
+    config: EventConfig;
+    error?: string;
+  }>(res, 'Failed to update outgoing emails setting');
+}
+
+export async function fetchCredentialStatusesPaginated(params?: {
+  category?: TeamCategory;
+  search?: string;
+  emailStatus?: 'pending' | 'email_sent' | 'email_failed';
+  provisioningStatus?: 'platform_account_pending' | 'platform_account_provisioned';
+  page?: number;
+  pageSize?: number;
+}): Promise<PaginatedResponse<CredentialStatusRecord>> {
+  const token = await getAccessToken();
+  const qs = new URLSearchParams();
+  if (params?.category) qs.set('category', params.category);
+  if (params?.search?.trim()) qs.set('search', params.search.trim());
+  if (params?.emailStatus) qs.set('emailStatus', params.emailStatus);
+  if (params?.provisioningStatus) qs.set('provisioningStatus', params.provisioningStatus);
+  qs.set('page', String(params?.page ?? 1));
+  qs.set('pageSize', String(params?.pageSize ?? 25));
+
+  const res = await fetch(apiUrl(`/api/credentials/statuses?${qs.toString()}`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return parseAdminApiResponse<PaginatedResponse<CredentialStatusRecord> & { error?: string }>(
+    res,
+    'Failed to load credential statuses'
+  );
 }
 
 export async function fetchCredentialStatuses(
   category?: TeamCategory
 ): Promise<CredentialStatusRecord[]> {
-  const token = await getAccessToken();
-  const qs = category ? `?category=${encodeURIComponent(category)}` : '';
-  const res = await fetch(apiUrl(`/api/credentials/statuses${qs}`), {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  const data = await parseAdminApiResponse<{
-    credentials?: CredentialStatusRecord[];
-    error?: string;
-  }>(res, 'Failed to load credential statuses');
-  return data.credentials ?? [];
+  const res = await fetchCredentialStatusesPaginated({ category, page: 1, pageSize: 100 });
+  return res.items ?? [];
 }
 
 export async function triggerGenerateCredentials(teamId?: string): Promise<{
@@ -370,16 +569,28 @@ export async function triggerGenerateCredentials(teamId?: string): Promise<{
 
 export async function triggerSendCredentialEmails(
   mode: 'pending_only' | 'retry_failed' | 'all_unsent' = 'all_unsent',
-  teamId?: string
-): Promise<{ sentCount: number; failedCount: number; skippedAlreadySentCount: number }> {
+  teamId?: string,
+  participantIds?: string[]
+): Promise<{
+  sentCount: number;
+  failedCount: number;
+  skippedAlreadySentCount: number;
+  pausedByKillSwitch?: boolean;
+}> {
   const token = await getAccessToken();
-  const res = await fetch(apiUrl('/api/credentials/send-emails'), {
+  const endpoint =
+    mode === 'retry_failed' ? '/api/credentials/retry-failed' : '/api/credentials/send-emails';
+  const res = await fetch(apiUrl(endpoint), {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ mode, ...(teamId ? { teamId } : {}) }),
+    body: JSON.stringify({
+      ...(mode === 'retry_failed' ? {} : { mode }),
+      ...(teamId ? { teamId } : {}),
+      ...(participantIds && participantIds.length > 0 ? { participantIds } : {}),
+    }),
   });
   return parseAdminApiResponse<{
     sentCount: number;
@@ -485,16 +696,54 @@ export async function fetchExportAuditLogs(): Promise<CredentialExportAuditLog[]
   return (data ?? []) as CredentialExportAuditLog[];
 }
 
-export async function fetchAdminAuditLogs(): Promise<AdminAuditLogRecord[]> {
+export async function fetchAdminAuditLogs(page = 1, pageSize = 25): Promise<{
+  logs: AdminAuditLogRecord[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}> {
   const token = await getAccessToken();
-  const res = await fetch(apiUrl('/api/admin/audit-logs'), {
+  const res = await fetch(
+    apiUrl(`/api/admin/audit-logs?page=${page}&pageSize=${pageSize}`),
+    { headers: { Authorization: `Bearer ${token}` } }
+  );
+  const data = await parseAdminApiResponse<{
+    logs?: AdminAuditLogRecord[];
+    total?: number;
+    page?: number;
+    pageSize?: number;
+    totalPages?: number;
+    error?: string;
+  }>(res, 'Failed to fetch admin audit logs');
+  return {
+    logs: data.logs ?? [],
+    total: data.total ?? 0,
+    page: data.page ?? page,
+    pageSize: data.pageSize ?? pageSize,
+    totalPages: data.totalPages ?? 1,
+  };
+}
+
+export async function fetchEmailQueueAuditPaginated(params: {
+  page?: number;
+  pageSize?: number;
+  status?: 'all' | 'queued' | 'processing' | 'sent' | 'failed';
+  emailType?: 'all' | 'registration_acknowledgement' | 'ctf_credentials';
+}): Promise<PaginatedResponse<EmailAuditRecord>> {
+  const token = await getAccessToken();
+  const qs = new URLSearchParams();
+  qs.set('page', String(params.page ?? 1));
+  qs.set('pageSize', String(params.pageSize ?? 25));
+  if (params.status) qs.set('status', params.status);
+  if (params.emailType) qs.set('emailType', params.emailType);
+  const res = await fetch(apiUrl(`/api/emails/audit?${qs.toString()}`), {
     headers: { Authorization: `Bearer ${token}` },
   });
-  const data = await parseAdminApiResponse<{ logs?: AdminAuditLogRecord[]; error?: string }>(
+  return parseAdminApiResponse<PaginatedResponse<EmailAuditRecord> & { error?: string }>(
     res,
-    'Failed to fetch admin audit logs'
+    'Failed to load email delivery audit history'
   );
-  return data.logs ?? [];
 }
 
 export async function fetchAdminUsers(): Promise<AdminUserRecord[]> {

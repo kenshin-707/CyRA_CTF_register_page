@@ -10,6 +10,100 @@ import {
   uploadPaymentProofViaAppsScript,
 } from './googleAppsScriptService.js';
 
+export async function listTeamDocumentsPaginatedForAdmin(filters: {
+  page: number;
+  pageSize: number;
+  search?: string;
+  documentType?: string;
+  verificationStatus?: string;
+}) {
+  const supabase = getSupabaseAdmin();
+  const page = Math.max(1, filters.page);
+  const pageSize = Math.min(50, Math.max(1, filters.pageSize));
+  const from = (page - 1) * pageSize;
+  const to = from + pageSize - 1;
+
+  let teamQuery = supabase
+    .from('teams')
+    .select(
+      'id, registration_reference, team_name, team_category, college_name, leader_name, transaction_id, team_size, payment_status, registration_status, upload_status, drive_folder_id, created_at',
+      { count: 'exact' }
+    )
+    .order('created_at', { ascending: false })
+    .range(from, to);
+
+  if (filters.search?.trim()) {
+    const safe = filters.search.trim().replace(/[%_,()]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (safe) {
+      teamQuery = teamQuery.or(
+        `team_name.ilike.%${safe}%,registration_reference.ilike.%${safe}%,college_name.ilike.%${safe}%,leader_name.ilike.%${safe}%,transaction_id.ilike.%${safe}%`
+      );
+    }
+  }
+
+  const { data: teams, error: teamErr, count } = await teamQuery;
+  if (teamErr) {
+    throw new Error(`Failed to fetch teams for document vault: ${teamErr.message}`);
+  }
+
+  const teamRows = teams ?? [];
+  const total = count ?? 0;
+  if (teamRows.length === 0) {
+    return {
+      items: [],
+      total,
+      page,
+      pageSize,
+      totalPages: Math.max(1, Math.ceil(total / pageSize)),
+    };
+  }
+
+  const teamIds = teamRows.map((t) => t.id as string);
+  let docQuery = supabase
+    .from('registration_documents')
+    .select(
+      `
+      *,
+      participants ( full_name, ctf_username, email, is_leader, participant_order )
+    `
+    )
+    .in('team_id', teamIds)
+    .order('uploaded_at', { ascending: false });
+
+  if (filters.documentType && filters.documentType !== 'all') {
+    docQuery = docQuery.eq('document_type', filters.documentType);
+  }
+  if (filters.verificationStatus && filters.verificationStatus !== 'all') {
+    docQuery = docQuery.eq('verification_status', filters.verificationStatus);
+  }
+
+  const { data: docs, error: docErr } = await docQuery;
+  if (docErr) {
+    throw new Error(`Failed to fetch team documents: ${docErr.message}`);
+  }
+
+  const docsByTeam = new Map<string, Array<(typeof docs)[number]>>();
+  for (const doc of docs ?? []) {
+    const tid = doc.team_id as string;
+    const list = docsByTeam.get(tid) ?? [];
+    list.push(doc);
+    docsByTeam.set(tid, list);
+  }
+
+  const items = teamRows.map((t) => ({
+    ...t,
+    registration_documents: docsByTeam.get(t.id as string) ?? [],
+  }));
+
+  return {
+    items,
+    total,
+    page,
+    pageSize,
+    totalPages: Math.max(1, Math.ceil(total / pageSize)),
+  };
+}
+
 export async function listAllDocumentsForAdmin(filters?: {
   teamId?: string;
   documentType?: string;
@@ -26,7 +120,8 @@ export async function listAllDocumentsForAdmin(filters?: {
       participants ( full_name, ctf_username, email, is_leader, participant_order )
     `
     )
-    .order('uploaded_at', { ascending: false });
+    .order('uploaded_at', { ascending: false })
+    .limit(100);
 
   if (filters?.teamId) {
     query = query.eq('team_id', filters.teamId);
@@ -173,7 +268,8 @@ export async function replaceDocumentByAdmin(params: {
     .select(
       `
       *,
-      participants ( participant_order )
+      teams ( team_name, drive_folder_id ),
+      participants ( full_name, participant_order )
     `
     )
     .eq('id', params.documentId)
@@ -191,9 +287,17 @@ export async function replaceDocumentByAdmin(params: {
     documentType,
   });
 
-  const partOrder = Array.isArray(existing.participants)
-    ? existing.participants[0]?.participant_order
-    : (existing.participants as { participant_order?: number } | null)?.participant_order;
+  const participantObj = Array.isArray(existing.participants)
+    ? existing.participants[0]
+    : (existing.participants as { full_name?: string; participant_order?: number } | null);
+  const teamObj = Array.isArray(existing.teams)
+    ? existing.teams[0]
+    : (existing.teams as { team_name?: string; drive_folder_id?: string | null } | null);
+
+  const partOrder = participantObj?.participant_order;
+  const participantName = participantObj?.full_name;
+  const teamName = teamObj?.team_name;
+  const driveFolderId = teamObj?.drive_folder_id ?? null;
 
   const replacementKey = `admin-replace:${params.documentId}:${Date.now()}`;
 
@@ -205,7 +309,10 @@ export async function replaceDocumentByAdmin(params: {
       existingFileId: existing.drive_file_id as string,
       teamId: existing.team_id as string,
       registrationReference: existing.registration_reference as string,
+      teamName,
+      driveFolderId,
       participantId: existing.participant_id as string | undefined,
+      participantName,
       participantOrder: Number(partOrder ?? 1),
       documentType,
       mimeType: params.mimeType,
@@ -220,7 +327,10 @@ export async function replaceDocumentByAdmin(params: {
     newFileMeta = await uploadParticipantIdViaAppsScript({
       teamId: existing.team_id as string,
       registrationReference: existing.registration_reference as string,
+      teamName,
+      driveFolderId,
       participantId: existing.participant_id as string,
+      participantName,
       participantOrder: Number(partOrder ?? 1),
       mimeType: params.mimeType,
       originalFileName: params.originalName,
@@ -231,6 +341,8 @@ export async function replaceDocumentByAdmin(params: {
     newFileMeta = await uploadPaymentProofViaAppsScript({
       teamId: existing.team_id as string,
       registrationReference: existing.registration_reference as string,
+      teamName,
+      driveFolderId,
       mimeType: params.mimeType,
       originalFileName: params.originalName,
       buffer: params.fileBuffer,

@@ -20,7 +20,7 @@ const envSchema = z
       .int()
       .min(65536)
       .max(5 * 1024 * 1024)
-      .default(3670016), // 3.5 MB raw binary (~4.7 MB base64 JSON)
+      .default(2097152), // 2 MB raw binary upload cap
 
     // Optional Dedicated Email Apps Script Web App (e.g. deployed on contact.cyra.ctf@gmail.com)
     EMAIL_APPS_SCRIPT_WEB_APP_URL: z.string().url().optional().or(z.literal('')),

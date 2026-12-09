@@ -1,4 +1,4 @@
-import { Crown, Medal, Sparkles, Trophy } from 'lucide-react';
+import { Crown, Flame, Medal, Sparkles, Trophy } from 'lucide-react';
 
 interface PodiumSpot {
   rank: '01' | '02' | '03';
@@ -77,7 +77,7 @@ export function PrizesSection() {
   const SpecialIcon = SPECIAL_PRIZE.icon;
 
   return (
-    <section id="prizes" className="relative z-20 py-20">
+    <section id="prizes" className="relative z-20 scroll-mt-20 py-20">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="text-center">
           <p className="font-orbitron text-xs font-bold uppercase tracking-[0.26em] text-raspberry dark:text-raspberry-rose">
@@ -87,7 +87,7 @@ export function PrizesSection() {
             Prizes
           </h2>
           <p className="mx-auto mt-3 max-w-2xl text-sm text-deep-violet/80 dark:text-dark-lavender sm:text-base">
-            Compete for cash bounties, certificates, and dedicated internal awards at the Convention Center.
+            Compete for cash bounties, certificates, and dedicated internal &amp; special awards at the Seminar Hall.
           </p>
         </div>
 
@@ -138,6 +138,9 @@ export function PrizesSection() {
                   >
                     {spot.amount}
                   </div>
+                  <div className="mt-1 text-xs font-medium tracking-wide text-deep-violet/65 dark:text-dark-lavender/75">
+                    + Certificate
+                  </div>
                   <p className="mt-2 text-sm text-deep-violet/75 dark:text-dark-lavender">
                     {spot.subtitle}
                   </p>
@@ -165,24 +168,48 @@ export function PrizesSection() {
           className="hidden h-1.5 w-full rounded-full bg-gradient-to-r from-indigo-brand/20 via-raspberry/45 to-indigo-brand/20 dark:from-dark-primary/25 dark:via-raspberry-bright/50 dark:to-dark-primary/25 md:block"
         />
 
-        {/* Special Prizes Strip Below Podium */}
-        <div className="mt-8 glass-panel relative overflow-hidden rounded-2xl p-6 transition hover:border-raspberry/50 hover:shadow-sakura-glow dark:hover:border-raspberry-bright/50">
-          <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-            <div className="flex items-center gap-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-brand to-raspberry text-white shadow-sm">
-                <SpecialIcon className="h-6 w-6" />
+        {/* Visually Distinct Non-Cash Special Recognition & Additional Awards */}
+        <div className="mt-8 grid gap-6 md:grid-cols-2">
+          <div className="relative overflow-hidden rounded-2xl border border-amber-500/45 bg-gradient-to-br from-amber-500/10 via-white/80 to-raspberry/10 p-6 shadow-sm backdrop-blur-md transition hover:border-amber-500/70 dark:border-amber-400/40 dark:from-amber-500/15 dark:via-dark-secondary/85 dark:to-raspberry/15">
+            <div className="flex items-start gap-4">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500 to-raspberry text-white shadow-sm">
+                <Flame className="h-6 w-6" />
               </div>
-              <div>
-                <div className="font-orbitron text-xs font-bold uppercase tracking-widest text-raspberry dark:text-raspberry-rose">
-                  {SPECIAL_PRIZE.place}
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-orbitron text-xs font-bold uppercase tracking-widest text-amber-700 dark:text-amber-300">
+                    First Blood God
+                  </span>
+                  <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-amber-800 dark:border-amber-400/40 dark:text-amber-200">
+                    Special Recognition · Non-Cash
+                  </span>
                 </div>
-                <p className="mt-1 text-sm text-deep-violet/80 dark:text-dark-lavender">
-                  {SPECIAL_PRIZE.subtitle}
+                <div className="mt-1.5 font-orbitron text-lg font-extrabold text-deep-violet dark:text-dark-text">
+                  Special Honor &amp; Award (e.g., Shield)
+                </div>
+                <p className="mt-1.5 text-sm leading-relaxed text-deep-violet/80 dark:text-dark-lavender">
+                  Dedicated recognition for standout first-blood solves, celebrated with a special non-cash honor such as a commemorative shield.
                 </p>
               </div>
             </div>
-            <div className="font-orbitron text-xl font-black text-deep-violet dark:text-dark-text sm:text-right sm:text-2xl">
-              {SPECIAL_PRIZE.amount}
+          </div>
+
+          <div className="glass-panel relative overflow-hidden rounded-2xl p-6 transition hover:border-raspberry/50 hover:shadow-sakura-glow dark:hover:border-raspberry-bright/50">
+            <div className="flex items-start gap-4">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-brand to-raspberry text-white shadow-sm">
+                <SpecialIcon className="h-6 w-6" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="font-orbitron text-xs font-bold uppercase tracking-widest text-raspberry dark:text-raspberry-rose">
+                  {SPECIAL_PRIZE.place}
+                </div>
+                <div className="mt-1.5 font-orbitron text-lg font-extrabold text-deep-violet dark:text-dark-text">
+                  {SPECIAL_PRIZE.amount}
+                </div>
+                <p className="mt-1.5 text-sm leading-relaxed text-deep-violet/80 dark:text-dark-lavender">
+                  {SPECIAL_PRIZE.subtitle}
+                </p>
+              </div>
             </div>
           </div>
         </div>

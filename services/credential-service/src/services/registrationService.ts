@@ -1,15 +1,17 @@
 import crypto from 'node:crypto';
 import { getSupabaseAdmin } from '../config/supabase.js';
 import {
+  HOST_COLLEGE_NAME,
+  isHostCollegeName,
+  isValidTransactionId12,
+  normalizeIndianPhoneToE164,
+} from '../lib/registrationValidation.js';
+import {
   sanitizeStorageFileName,
   validateUploadedFileBuffer,
 } from '../storage/googleDriveService.js';
+import { enqueueAcknowledgementEmail } from './emailQueueService.js';
 import {
-  generateCredentialsForApprovedParticipants,
-  sendCredentialEmails,
-} from './credentialService.js';
-import {
-  createParticipantFolderViaAppsScript,
   createTeamFolderViaAppsScript,
   uploadAdditionalDocumentViaAppsScript,
   uploadParticipantIdViaAppsScript,
@@ -31,6 +33,7 @@ export interface InitRegistrationInput {
   teamCategory: 'internal' | 'external';
   collegeName: string;
   transactionId: string;
+  acceptedTermsAndPrivacy: boolean;
   participants: RegisterParticipantInput[];
 }
 
@@ -83,18 +86,20 @@ export function evaluateParticipantCapacity(params: {
   };
 }
 
-export async function getPublicRegistrationStats() {
+export type RegistrationClosureReason =
+  | 'open'
+  | 'manual_closed'
+  | 'deadline_reached'
+  | 'capacity_reached';
+
+export async function getCentralizedRegistrationStatus() {
   const supabase = getSupabaseAdmin();
 
-  const [{ data: config }, { data: teams, error: teamsErr }] = await Promise.all([
-    supabase
-      .from('event_config')
-      .select('registration_open, registration_closes_at, max_team_size')
-      .limit(1)
-      .maybeSingle(),
+  const [{ data: cfgRaw }, { data: teams, error: teamsErr }] = await Promise.all([
+    supabase.from('event_config').select('*').limit(1).maybeSingle(),
     supabase
       .from('teams')
-      .select('team_size, registration_status, upload_status')
+      .select('team_size')
       .neq('registration_status', 'rejected')
       .in('upload_status', ['submitted', 'payment_pending', 'payment_verified']),
   ]);
@@ -103,29 +108,120 @@ export async function getPublicRegistrationStats() {
     throw new Error(`Failed to load registration stats: ${teamsErr.message}`);
   }
 
+  const config = cfgRaw as {
+    id?: string;
+    registration_open?: boolean;
+    closure_reason?: RegistrationClosureReason;
+    closed_at?: string | null;
+    registration_closes_at?: string;
+    max_team_size?: number;
+  } | null;
+
   const activeTeams = teams ?? [];
   const totalTeams = activeTeams.length;
   const totalParticipants = activeTeams.reduce((sum, row) => sum + Number(row.team_size ?? 0), 0);
   const maxTeamSize = Number(config?.max_team_size ?? 4);
+  const closesAtStr = String(config?.registration_closes_at ?? '2027-01-05T23:59:59+05:30');
+  const deadlineMs = Date.parse(closesAtStr);
+  const isDeadlinePassed = Number.isFinite(deadlineMs) && Date.now() > deadlineMs;
+  const isCapacityReached = totalParticipants >= MAX_PARTICIPANT_CAPACITY;
+
+  const storedReason = config?.closure_reason;
+  const isExplicitlyManualClosed =
+    storedReason === 'manual_closed' ||
+    (config?.registration_open === false &&
+      storedReason !== 'deadline_reached' &&
+      storedReason !== 'capacity_reached');
+
+  let effectiveReason: RegistrationClosureReason = 'open';
+  if (isExplicitlyManualClosed) {
+    // Manual closure takes absolute precedence and never auto-reopens
+    effectiveReason = 'manual_closed';
+  } else if (isDeadlinePassed) {
+    effectiveReason = 'deadline_reached';
+  } else if (isCapacityReached) {
+    effectiveReason = 'capacity_reached';
+  }
+
+  // Persist automatic deadline/capacity closure cleanly so DB stays single source of truth
+  if (
+    config?.id &&
+    effectiveReason !== 'open' &&
+    effectiveReason !== 'manual_closed' &&
+    (config.registration_open !== false || storedReason !== effectiveReason)
+  ) {
+    try {
+      await supabase
+        .from('event_config')
+        .update({
+          registration_open: false,
+          closure_reason: effectiveReason,
+          closed_at: config.closed_at ?? new Date().toISOString(),
+        })
+        .eq('id', config.id);
+    } catch {
+      // Safe fallback if migration 0012 columns aren't created yet
+    }
+  }
+
+  if (effectiveReason === 'manual_closed') {
+    return {
+      registration_status: 'manual_closed' as const,
+      status_label: 'Registration Closed',
+      closure_reason: 'manual_closed' as const,
+      closed_at: config?.closed_at ?? null,
+      show_counts: false,
+      total_teams: null,
+      total_participants: null,
+      max_participants: MAX_PARTICIPANT_CAPACITY,
+      remaining_participants: null,
+      min_remaining_teams: null,
+      max_remaining_teams: null,
+      final_team_grace_active: false,
+      capacity_reached: false,
+      registration_open: false,
+      registration_closes_at: closesAtStr,
+      max_team_size: maxTeamSize,
+      raw_total_participants: totalParticipants,
+    };
+  }
+
   const remainingParticipants = Math.max(0, MAX_PARTICIPANT_CAPACITY - totalParticipants);
-  const capacityReached = totalParticipants >= MAX_PARTICIPANT_CAPACITY;
+  const statusLabel =
+    effectiveReason === 'deadline_reached'
+      ? 'Registration Closed – Deadline Reached'
+      : effectiveReason === 'capacity_reached'
+        ? 'Registration Closed – Capacity Reached'
+        : 'Registration Open';
 
   return {
+    registration_status: effectiveReason,
+    status_label: statusLabel,
+    closure_reason: effectiveReason,
+    closed_at: effectiveReason === 'open' ? null : (config?.closed_at ?? null),
+    show_counts: true,
     total_teams: totalTeams,
     total_participants: totalParticipants,
     max_participants: MAX_PARTICIPANT_CAPACITY,
     remaining_participants: remainingParticipants,
-    min_remaining_teams: capacityReached ? 0 : Math.ceil(remainingParticipants / maxTeamSize),
-    max_remaining_teams: capacityReached ? 0 : remainingParticipants,
+    min_remaining_teams: isCapacityReached ? 0 : Math.ceil(remainingParticipants / maxTeamSize),
+    max_remaining_teams: isCapacityReached ? 0 : remainingParticipants,
     final_team_grace_active:
+      effectiveReason === 'open' &&
       totalParticipants >= MAX_PARTICIPANT_CAPACITY - 3 &&
       totalParticipants < MAX_PARTICIPANT_CAPACITY,
-    capacity_reached: capacityReached,
-    registration_open: Boolean(config?.registration_open ?? true),
-    registration_closes_at: String(
-      config?.registration_closes_at ?? '2027-01-05T23:59:59+05:30'
-    ),
+    capacity_reached: isCapacityReached,
+    registration_open: effectiveReason === 'open',
+    registration_closes_at: closesAtStr,
+    max_team_size: maxTeamSize,
+    raw_total_participants: totalParticipants,
   };
+}
+
+export async function getPublicRegistrationStats() {
+  const state = await getCentralizedRegistrationStatus();
+  const { max_team_size: _mts, raw_total_participants: _raw, ...publicPayload } = state;
+  return publicPayload;
 }
 
 export async function checkRegistrationAvailability(params: {
@@ -135,21 +231,38 @@ export async function checkRegistrationAvailability(params: {
   transactionId?: string;
 }) {
   const supabase = getSupabaseAdmin();
+  const cleanTeam = params.teamName?.trim() || null;
+  const cleanUsernames = (params.usernames ?? []).map((u) => u.trim().toLowerCase()).filter(Boolean);
+  const cleanEmails = (params.emails ?? []).map((e) => e.trim().toLowerCase()).filter(Boolean);
+  const cleanTx = params.transactionId?.trim() || null;
+
   const { data, error } = await supabase.rpc('check_registration_availability', {
-    p_team_name: params.teamName ?? null,
-    p_usernames: params.usernames ?? [],
-    p_emails: params.emails ?? [],
-    p_transaction_id: params.transactionId ?? null,
+    p_team_name: cleanTeam,
+    p_usernames: cleanUsernames,
+    p_emails: cleanEmails,
+    p_transaction_id: cleanTx,
   });
 
   if (error) {
     throw new Error(`Availability check failed: ${error.message}`);
   }
-  return data as {
+
+  const raw = data as {
     team_name_taken: boolean;
     transaction_id_taken: boolean;
     taken_usernames: string[];
     taken_emails: string[];
+  };
+
+  // Defense in depth: return only lowercased inputs that matched, never raw DB strings/PII
+  const takenUsernameSet = new Set((raw.taken_usernames ?? []).map((u) => u.trim().toLowerCase()));
+  const takenEmailSet = new Set((raw.taken_emails ?? []).map((e) => e.trim().toLowerCase()));
+
+  return {
+    team_name_taken: Boolean(raw.team_name_taken),
+    transaction_id_taken: Boolean(raw.transaction_id_taken),
+    taken_usernames: cleanUsernames.filter((u) => takenUsernameSet.has(u)),
+    taken_emails: cleanEmails.filter((e) => takenEmailSet.has(e)),
   };
 }
 
@@ -167,7 +280,12 @@ export async function initTeamRegistration(input: InitRegistrationInput) {
     throw new Error('Invalid registration idempotency key');
   }
 
-  // Idempotent resume if client retries the same registration submission
+  const centralState = await getCentralizedRegistrationStatus();
+  if (centralState.registration_status !== 'open') {
+    throw new Error(centralState.status_label);
+  }
+
+  // Idempotent resume if client retries the same registration submission while registration is open
   const { data: existingTeam } = await supabase
     .from('teams')
     .select(
@@ -231,10 +349,6 @@ export async function initTeamRegistration(input: InitRegistrationInput) {
     throw new Error('Event configuration is missing in Supabase');
   }
 
-  if (!config.registration_open || Date.now() > Date.parse(config.registration_closes_at as string)) {
-    throw new Error('Registration for CyRA CTF 1.0 is closed');
-  }
-
   const teamSize = input.participants.length;
   const minSize = Number(config.min_team_size ?? 1);
   const maxSize = Number(config.max_team_size ?? 4);
@@ -242,7 +356,7 @@ export async function initTeamRegistration(input: InitRegistrationInput) {
     throw new Error(`Team size must be between ${minSize} and ${maxSize} participants`);
   }
 
-  // Enforce 2,000-participant capacity with final-team grace (allow final team when active < 2,000)
+  // Enforce 2,000-participant capacity including recent active `uploading` sessions
   const { data: capTeams, error: capErr } = await supabase
     .from('teams')
     .select('team_size, upload_status, created_at')
@@ -269,11 +383,31 @@ export async function initTeamRegistration(input: InitRegistrationInput) {
   });
 
   if (!capacityCheck.allowed) {
-    throw new Error(capacityCheck.reason ?? 'Registration capacity reached');
+    throw new Error(capacityCheck.reason ?? 'Registration Closed – Capacity Reached');
   }
 
   const feePerParticipant = Number(config.fee_per_participant_inr ?? 250);
   const expectedAmountInr = teamSize * feePerParticipant;
+
+  if (!input.acceptedTermsAndPrivacy) {
+    throw new Error('You must accept the Terms & Conditions and Privacy Policy before submitting');
+  }
+
+  if (!isValidTransactionId12(input.transactionId)) {
+    throw new Error('Payment Transaction ID must be exactly 12 numeric digits');
+  }
+
+  if (
+    input.teamCategory === 'external' &&
+    (isHostCollegeName(input.collegeName) ||
+      input.participants.some((p) => isHostCollegeName(p.college_name)))
+  ) {
+    throw new Error(
+      `External teams cannot register using "${HOST_COLLEGE_NAME}" as their college name`
+    );
+  }
+
+  const normalizedPhones = input.participants.map((p) => normalizeIndianPhoneToE164(p.phone_number));
 
   const leaderCount = input.participants.filter((p) => p.is_leader).length;
   if (leaderCount !== 1) {
@@ -349,30 +483,57 @@ export async function initTeamRegistration(input: InitRegistrationInput) {
   }
 
   const regRef = `CYRA-2027-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  const policyAcceptedAt = new Date().toISOString();
 
-  const { data: teamRow, error: teamInsertErr } = await supabase
+  const baseTeamInsert = {
+    registration_reference: regRef,
+    team_name: input.teamName.trim(),
+    team_category: input.teamCategory,
+    team_size: teamSize,
+    college_name:
+      input.teamCategory === 'internal' ? HOST_COLLEGE_NAME : input.collegeName.trim(),
+    leader_name: leader.full_name.trim(),
+    leader_email: leader.email.trim(),
+    leader_phone: normalizedPhones[input.participants.findIndex((p) => p.is_leader)],
+    transaction_id: input.transactionId.trim(),
+    expected_amount_inr: expectedAmountInr,
+    payment_status: 'pending_verification',
+    registration_status: 'pending_verification',
+    upload_status: 'uploading',
+    idempotency_key: idempotencyKey,
+  };
+
+  let { data: teamRow, error: teamInsertErr } = await supabase
     .from('teams')
     .insert({
-      registration_reference: regRef,
-      team_name: input.teamName.trim(),
-      team_category: input.teamCategory,
-      team_size: teamSize,
-      college_name: input.collegeName.trim(),
-      leader_name: leader.full_name.trim(),
-      leader_email: leader.email.trim(),
-      leader_phone: leader.phone_number.trim(),
-      transaction_id: input.transactionId.trim(),
-      expected_amount_inr: expectedAmountInr,
-      payment_status: 'pending_verification',
-      registration_status: 'pending_verification',
-      upload_status: 'uploading',
-      idempotency_key: idempotencyKey,
+      ...baseTeamInsert,
+      terms_accepted: true,
+      privacy_policy_accepted: true,
+      policy_accepted_at: policyAcceptedAt,
     })
     .select('id')
     .single();
 
+  if (teamInsertErr && /terms_accepted|privacy_policy_accepted|policy_accepted_at/i.test(teamInsertErr.message)) {
+    // Graceful fallback if migration 0011 has not yet been applied
+    const retry = await supabase
+      .from('teams')
+      .insert(baseTeamInsert)
+      .select('id')
+      .single();
+    teamRow = retry.data;
+    teamInsertErr = retry.error;
+  }
+
   if (teamInsertErr || !teamRow) {
-    throw new Error(`Failed to initialize registration: ${teamInsertErr?.message ?? 'Unknown error'}`);
+    if (teamInsertErr?.code === '23505') {
+      throw new Error(
+        /transaction/i.test(teamInsertErr.message)
+          ? `Transaction ID "${input.transactionId.trim()}" has already been submitted`
+          : `Team name "${input.teamName.trim()}" is already registered`
+      );
+    }
+    throw new Error('Unable to initialize registration. Please verify your details and retry.');
   }
 
   const teamId = teamRow.id as string;
@@ -382,8 +543,9 @@ export async function initTeamRegistration(input: InitRegistrationInput) {
       team_id: teamId,
       full_name: p.full_name.trim(),
       ctf_username: p.ctf_username.trim(),
-      college_name: p.college_name.trim(),
-      phone_number: p.phone_number.trim(),
+      college_name:
+        input.teamCategory === 'internal' ? HOST_COLLEGE_NAME : p.college_name.trim(),
+      phone_number: normalizedPhones[idx],
       email: p.email.trim(),
       college_id_path: `pending:${idempotencyKey}:${idx + 1}`,
       is_leader: p.is_leader,
@@ -397,7 +559,16 @@ export async function initTeamRegistration(input: InitRegistrationInput) {
       .order('participant_order', { ascending: true });
 
     if (partErr || !participantRows) {
-      throw new Error(`Failed to save participants: ${partErr?.message ?? 'Unknown error'}`);
+      if (partErr?.code === '23505') {
+        if (/ctf_username/i.test(partErr.message)) {
+          throw new Error('One of the entered CTF usernames is already registered. Please choose another.');
+        }
+        if (/email/i.test(partErr.message)) {
+          throw new Error('One of the entered email addresses is already registered.');
+        }
+        throw new Error('Duplicate participant username or email detected.');
+      }
+      throw new Error('Failed to save participant details. Please retry.');
     }
 
     const leaderRow = participantRows.find((p) => p.is_leader);
@@ -420,20 +591,12 @@ export async function initTeamRegistration(input: InitRegistrationInput) {
       throw new Error(`Failed to save payment record: ${payErr.message}`);
     }
 
-    // Create team & participant folder hierarchy via Google Apps Script
+    // Create ONE private team folder directly under CyRA_CTF_2027/ (no nested participant folders)
     const teamFolders = await createTeamFolderViaAppsScript({
       teamId,
       registrationReference: regRef,
+      teamName: input.teamName.trim(),
     });
-
-    for (const p of participantRows) {
-      await createParticipantFolderViaAppsScript({
-        teamId,
-        registrationReference: regRef,
-        participantId: p.id as string,
-        participantOrder: p.participant_order as number,
-      });
-    }
 
     await supabase
       .from('teams')
@@ -483,12 +646,17 @@ export async function uploadTeamDocument(params: {
 
   const { data: team, error: teamErr } = await supabase
     .from('teams')
-    .select('id, registration_reference, upload_status')
+    .select('id, registration_reference, team_name, drive_folder_id, upload_status')
     .eq('id', params.teamId)
     .single();
 
   if (teamErr || !team) {
     throw new Error('Registration team record not found');
+  }
+
+  const centralState = await getCentralizedRegistrationStatus();
+  if (centralState.registration_status !== 'open') {
+    throw new Error(centralState.status_label);
   }
 
   // Idempotent return if this exact upload already succeeded
@@ -511,13 +679,14 @@ export async function uploadTeamDocument(params: {
   });
 
   let participantOrder = 0;
+  let participantName: string | undefined;
   if (params.documentType === 'college_id') {
     if (!params.participantId) {
       throw new Error('participantId is required for college_id upload');
     }
     const { data: participant, error: partErr } = await supabase
       .from('participants')
-      .select('id, participant_order')
+      .select('id, full_name, participant_order')
       .eq('id', params.participantId)
       .eq('team_id', params.teamId)
       .single();
@@ -526,13 +695,19 @@ export async function uploadTeamDocument(params: {
       throw new Error('Matching participant not found in this team');
     }
     participantOrder = participant.participant_order as number;
+    participantName = participant.full_name as string;
   }
+
+  const slug = (participantName || `player-${participantOrder || 1}`)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '') || `player-${participantOrder || 1}`;
 
   const storageFileName =
     params.documentType === 'college_id'
-      ? `college_id.${extension}`
+      ? `${slug}-id.${extension}`
       : params.documentType === 'payment_proof'
-        ? `payment_screenshot.${extension}`
+        ? `payment-id.${extension}`
         : sanitizeStorageFileName(params.originalName, extension);
 
   // Record `uploading` state in Supabase before calling Apps Script
@@ -560,7 +735,10 @@ export async function uploadTeamDocument(params: {
       uploadedMeta = await uploadParticipantIdViaAppsScript({
         teamId: params.teamId,
         registrationReference: team.registration_reference as string,
+        teamName: team.team_name as string,
+        driveFolderId: (team.drive_folder_id as string | null) ?? undefined,
         participantId: params.participantId!,
+        participantName,
         participantOrder,
         mimeType: params.mimeType,
         originalFileName: params.originalName,
@@ -571,6 +749,8 @@ export async function uploadTeamDocument(params: {
       uploadedMeta = await uploadPaymentProofViaAppsScript({
         teamId: params.teamId,
         registrationReference: team.registration_reference as string,
+        teamName: team.team_name as string,
+        driveFolderId: (team.drive_folder_id as string | null) ?? undefined,
         mimeType: params.mimeType,
         originalFileName: params.originalName,
         buffer: params.fileBuffer,
@@ -580,6 +760,8 @@ export async function uploadTeamDocument(params: {
       uploadedMeta = await uploadAdditionalDocumentViaAppsScript({
         teamId: params.teamId,
         registrationReference: team.registration_reference as string,
+        teamName: team.team_name as string,
+        driveFolderId: (team.drive_folder_id as string | null) ?? undefined,
         mimeType: params.mimeType,
         originalFileName: params.originalName,
         buffer: params.fileBuffer,
@@ -601,7 +783,13 @@ export async function uploadTeamDocument(params: {
       .update({ upload_status: 'upload_failed' })
       .eq('id', params.teamId);
 
-    throw scriptErr;
+    console.error('[registration] Document storage bridge error', {
+      teamId: params.teamId,
+      documentType: params.documentType,
+      errMsg,
+    });
+
+    throw new Error('Document transfer could not be completed. Please retry submitting.');
   }
 
   // Persist returned Google Drive file ID & metadata in Supabase (reconciling retries cleanly without losing the Drive file)
@@ -654,7 +842,7 @@ export async function uploadTeamDocument(params: {
       .update({ upload_status: 'upload_failed' })
       .eq('id', params.teamId);
     throw new Error(
-      `Document uploaded to Drive (${uploadedMeta.fileId}) but database metadata sync failed (${lastDbErr}). Click Submit again to reconcile automatically.`
+      'Document verification could not be completed automatically. Please click Submit again to retry.'
     );
   }
 
@@ -674,40 +862,45 @@ export async function uploadTeamDocument(params: {
 }
 
 /**
- * Step 3 of registration upload workflow:
+ * Stage 1 completion of registration workflow:
  * Confirms all required college IDs and payment proof are stored in Google Drive & Supabase,
- * auto-confirms the team registration, generates encrypted CTF credentials for all members,
- * and automatically dispatches the confirmation email with credentials to each participant.
+ * persists the registration as PENDING PAYMENT VERIFICATION (no credentials generated yet),
+ * and queues a Stage 1 "Registration Received" confirmation email strictly to the Team Leader.
  */
 export async function finalizeTeamRegistration(teamId: string) {
   const supabase = getSupabaseAdmin();
 
-  const { data: team, error: teamErr } = await supabase
-    .from('teams')
-    .select('*')
-    .eq('id', teamId)
-    .single();
+  const [{ data: team, error: teamErr }, centralState] = await Promise.all([
+    supabase.from('teams').select('*').eq('id', teamId).single(),
+    getCentralizedRegistrationStatus(),
+  ]);
 
   if (teamErr || !team) {
     throw new Error('Registration team record not found');
   }
 
-  const { data: participants, error: partErr } = await supabase
-    .from('participants')
-    .select('id, full_name')
-    .eq('team_id', teamId)
-    .order('participant_order', { ascending: true });
+  const alreadySubmitted =
+    team.upload_status === 'payment_pending' || team.upload_status === 'payment_verified';
+  if (!alreadySubmitted && centralState.registration_status !== 'open') {
+    throw new Error(centralState.status_label);
+  }
+
+  const [{ data: participants, error: partErr }, { data: docs, error: docsErr }] = await Promise.all([
+    supabase
+      .from('participants')
+      .select('id, full_name, ctf_username, college_name, is_leader')
+      .eq('team_id', teamId)
+      .order('participant_order', { ascending: true }),
+    supabase
+      .from('registration_documents')
+      .select('id, document_type, participant_id, upload_status, drive_file_id')
+      .eq('team_id', teamId)
+      .eq('upload_status', 'uploaded'),
+  ]);
 
   if (partErr || !participants || participants.length === 0) {
     throw new Error('Team participants not found');
   }
-
-  const { data: docs, error: docsErr } = await supabase
-    .from('registration_documents')
-    .select('id, document_type, participant_id, upload_status, drive_file_id')
-    .eq('team_id', teamId)
-    .eq('upload_status', 'uploaded');
-
   if (docsErr) {
     throw new Error(`Failed to verify uploaded documents: ${docsErr.message}`);
   }
@@ -742,51 +935,51 @@ export async function finalizeTeamRegistration(teamId: string) {
     throw new Error('This registration has been rejected by an administrator.');
   }
 
-  const alreadyConfirmed =
-    team.upload_status === 'payment_verified' &&
-    team.payment_status === 'approved' &&
-    team.registration_status === 'approved';
-
-  if (!alreadyConfirmed) {
-    await supabase
-      .from('teams')
-      .update({
-        upload_status: 'payment_verified',
-        payment_status: 'approved',
-        registration_status: 'approved',
-      })
-      .eq('id', teamId);
-
-    await supabase
-      .from('payments')
-      .update({
-        verification_status: 'approved',
-        verification_notes: 'Auto-confirmed upon registration submission.',
-      })
-      .eq('team_id', teamId);
-
-    await supabase.from('registration_history').insert({
-      team_id: teamId,
-      action: 'registration_auto_confirmed',
-      previous_status: `${team.upload_status}|${team.registration_status}`,
-      new_status: 'payment_verified|approved',
-      notes: `Team registration auto-confirmed (${team.team_category}, ${team.team_size} participants, ₹${team.expected_amount_inr}) with ${uploadedDocs.length} private Google Drive document(s) via Apps Script.`,
-      actor_email: team.leader_email,
-    });
+  if (!alreadySubmitted) {
+    await Promise.all([
+      supabase
+        .from('teams')
+        .update({
+          upload_status: 'payment_pending',
+          payment_status: 'pending_verification',
+          registration_status: 'pending_verification',
+        })
+        .eq('id', teamId),
+      supabase
+        .from('payments')
+        .update({
+          verification_status: 'pending_verification',
+        })
+        .eq('team_id', teamId),
+      supabase.from('registration_history').insert({
+        team_id: teamId,
+        action: 'registration_submitted',
+        previous_status: `${team.upload_status}|${team.registration_status}`,
+        new_status: 'payment_pending|pending_verification',
+        notes: `Stage 1 registration received (${team.team_category}, ${team.team_size} participants, ₹${team.expected_amount_inr}) with ${uploadedDocs.length} private document(s). Awaiting finance payment verification.`,
+        actor_email: team.leader_email,
+      }),
+    ]);
   }
 
-  let credentialsGenerated = 0;
-  let credentialsEmailsSent = 0;
-  let credentialsEmailsFailed = 0;
+  // Stage 1 email: Registration Received -> Team Leader ONLY (zero credentials released here)
+  let acknowledgementSent = false;
+  let acknowledgementQueued = false;
   try {
-    const genResult = await generateCredentialsForApprovedParticipants({ teamId });
-    credentialsGenerated = genResult.generatedCount;
-    const emailResult = await sendCredentialEmails({ teamId, mode: 'all_unsent' });
-    credentialsEmailsSent = emailResult.sentCount;
-    credentialsEmailsFailed = emailResult.failedCount;
-  } catch (credErr) {
-    console.error('[registration] Auto credential generation/email notice:', credErr);
+    const ackRes = await enqueueAcknowledgementEmail({
+      teamId,
+      registrationReference: team.registration_reference as string,
+    });
+    acknowledgementSent = ackRes.sentImmediately;
+    acknowledgementQueued = ackRes.queued;
+  } catch (ackErr) {
+    console.error('[registration] Stage 1 leader email notice:', ackErr);
   }
+
+  const finalPaymentStatus =
+    alreadySubmitted && team.payment_status === 'approved' ? 'approved' : 'pending_verification';
+  const finalRegStatus =
+    alreadySubmitted && team.registration_status === 'approved' ? 'approved' : 'pending_verification';
 
   return {
     team_id: team.id as string,
@@ -795,14 +988,20 @@ export async function finalizeTeamRegistration(teamId: string) {
     team_category: team.team_category as 'internal' | 'external',
     team_size: team.team_size as number,
     expected_amount_inr: team.expected_amount_inr as number,
-    payment_status: 'approved' as const,
-    registration_status: 'approved' as const,
+    payment_status: finalPaymentStatus as 'pending_verification' | 'approved',
+    registration_status: finalRegStatus as 'pending_verification' | 'approved',
     leader_email: team.leader_email as string,
     leader_name: team.leader_name as string,
-    acknowledgement_sent: credentialsEmailsSent > 0 && credentialsEmailsFailed === 0,
-    acknowledgement_queued: false,
-    credentials_generated: credentialsGenerated,
-    credentials_emails_sent: credentialsEmailsSent,
-    credentials_emails_failed: credentialsEmailsFailed,
+    acknowledgement_sent: acknowledgementSent,
+    acknowledgement_queued: acknowledgementQueued,
+    credentials_generated: 0,
+    credentials_emails_sent: 0,
+    credentials_emails_failed: 0,
+    participants: participants.map((p) => ({
+      full_name: p.full_name as string,
+      ctf_username: p.ctf_username as string,
+      college_name: p.college_name as string,
+      is_leader: Boolean(p.is_leader),
+    })),
   };
 }

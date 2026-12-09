@@ -1,21 +1,17 @@
 /**
  * CyRA CTF 1.0 — Google Drive Storage Service (Apps Script Layer)
  *
- * Maintains private folder hierarchy:
+ * Simplified flat team-folder hierarchy:
  *   CyRA_CTF_2027/
- *     Participant_IDs/
- *       <TEAM_FOLDER>/
- *         <PARTICIPANT_FOLDER>/
- *           college_id.<ext>
- *     Payment_Proofs/
- *       <TEAM_FOLDER>/
- *         payment_screenshot.<ext>
- *     Additional_Documents/
- *       <TEAM_FOLDER>/
- *     Archived_Documents/
- *       <TEAM_FOLDER>/
+ *     <TEAM_NAME>_<REG_REF>/
+ *       <player-name>-id.<ext>
+ *       payment-id.<ext>
+ *     Archived_Documents/   (only created when an admin replaces an existing file)
  *
- * All uploaded files remain strictly PRIVATE (DriveApp.Access.PRIVATE).
+ * Security:
+ * - No application-level file encryption; relies on private Google Drive access.
+ * - All folders & uploaded files are set strictly PRIVATE (DriveApp.Access.PRIVATE).
+ * - Never generates or returns public Drive sharing links.
  */
 
 var ALLOWED_MIME_TYPES_BY_DOC = {
@@ -40,22 +36,61 @@ var ALLOWED_MIME_TYPES_BY_DOC = {
 
 function sanitizeSafeSegment_(value, fallback) {
   var cleaned = String(value || '')
-    .replace(/[^a-zA-Z0-9_-]/g, '_')
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
     .replace(/_+/g, '_')
-    .slice(0, 80);
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 60);
   return cleaned || fallback;
 }
 
-function buildTeamFolderName_(teamId, registrationReference) {
-  var safeId = sanitizeSafeSegment_(teamId, 'TEAM');
-  var safeRef = registrationReference ? sanitizeSafeSegment_(registrationReference, '') : '';
-  return safeRef ? safeRef + '_' + safeId.slice(0, 8) : 'TEAM_' + safeId;
+function sanitizeSlugSegment_(value, fallback) {
+  var cleaned = String(value || '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48);
+  return cleaned || fallback;
 }
 
-function buildParticipantFolderName_(participantId, participantOrder) {
-  var safeId = sanitizeSafeSegment_(participantId, 'PARTICIPANT');
-  var orderPrefix = participantOrder ? 'P' + String(participantOrder).padStart(2, '0') + '_' : '';
-  return 'PARTICIPANT_' + orderPrefix + safeId.slice(0, 12);
+function resolvePreferredExtension_(originalFileName, mimeType, defaultExt) {
+  var match = String(originalFileName || '')
+    .toLowerCase()
+    .match(/\.([a-z0-9]{2,5})$/);
+  var rawExt = match ? match[1] : '';
+  if (mimeType === 'image/jpeg' && (rawExt === 'jpg' || rawExt === 'jpeg')) {
+    return rawExt;
+  }
+  if (mimeType === 'image/png' && rawExt === 'png') return 'png';
+  if (mimeType === 'image/webp' && rawExt === 'webp') return 'webp';
+  if (mimeType === 'application/pdf' && rawExt === 'pdf') return 'pdf';
+  return defaultExt;
+}
+
+function resolveUniqueFileName_(folder, baseName, ext) {
+  var candidate = baseName + '.' + ext;
+  if (!folder.getFilesByName(candidate).hasNext()) {
+    return candidate;
+  }
+  for (var n = 2; n <= 99; n++) {
+    var nextCandidate = baseName + '-' + n + '.' + ext;
+    if (!folder.getFilesByName(nextCandidate).hasNext()) {
+      return nextCandidate;
+    }
+  }
+  return baseName + '-' + Date.now() + '.' + ext;
+}
+
+function buildTeamFolderName_(teamId, registrationReference, teamName) {
+  var safeTeam = teamName ? sanitizeSafeSegment_(teamName, '') : '';
+  var safeRef = registrationReference ? sanitizeSafeSegment_(registrationReference, '') : '';
+  var safeId = sanitizeSafeSegment_(teamId, 'TEAM').slice(0, 8);
+  if (safeTeam && safeRef) return safeTeam + '_' + safeRef;
+  if (safeRef) return safeRef + '_' + safeId;
+  if (safeTeam) return safeTeam + '_' + safeId;
+  return 'TEAM_' + safeId;
 }
 
 function getOrCreateRootFolder_(cfg) {
@@ -63,7 +98,7 @@ function getOrCreateRootFolder_(cfg) {
   if (cfg.rootFolderId) {
     try {
       var byId = DriveApp.getFolderById(cfg.rootFolderId);
-      byId.getName(); // ensure accessible
+      byId.getName();
       return byId;
     } catch (err) {
       throw new Error('Configured GOOGLE_DRIVE_ROOT_FOLDER_ID is inaccessible: ' + err.message);
@@ -75,6 +110,7 @@ function getOrCreateRootFolder_(cfg) {
     ? existing.next()
     : DriveApp.createFolder(CYRA_CONFIG_DEFAULTS.ROOT_FOLDER_NAME);
 
+  folder.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
   props.setProperty('GOOGLE_DRIVE_ROOT_FOLDER_ID', folder.getId());
   return folder;
 }
@@ -84,8 +120,11 @@ function findOrCreateSubFolder_(parentFolder, name) {
   lock.waitLock(15000);
   try {
     var iter = parentFolder.getFoldersByName(name);
-    if (iter.hasNext()) {
-      return iter.next();
+    while (iter.hasNext()) {
+      var found = iter.next();
+      if (!found.isTrashed()) {
+        return found;
+      }
     }
     var created = parentFolder.createFolder(name);
     created.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
@@ -95,15 +134,27 @@ function findOrCreateSubFolder_(parentFolder, name) {
   }
 }
 
-function getOrCreateCategoryFolders_(cfg) {
+function resolveTeamFolder_(payload, cfg) {
   var root = getOrCreateRootFolder_(cfg);
-  return {
-    root: root,
-    participantIds: findOrCreateSubFolder_(root, CYRA_CONFIG_DEFAULTS.PARTICIPANT_IDS_DIR),
-    paymentProofs: findOrCreateSubFolder_(root, CYRA_CONFIG_DEFAULTS.PAYMENT_PROOFS_DIR),
-    additionalDocs: findOrCreateSubFolder_(root, CYRA_CONFIG_DEFAULTS.ADDITIONAL_DOCS_DIR),
-    archivedDocs: findOrCreateSubFolder_(root, CYRA_CONFIG_DEFAULTS.ARCHIVED_DOCS_DIR),
-  };
+  var existingFolderId = String(payload.driveFolderId || '').trim();
+  if (existingFolderId) {
+    try {
+      var byId = DriveApp.getFolderById(existingFolderId);
+      if (!byId.isTrashed()) {
+        return { root: root, teamFolder: byId, teamFolderName: byId.getName() };
+      }
+    } catch (_err) {
+      // Fallback to find-or-create by deterministic team folder name
+    }
+  }
+
+  var teamFolderName = buildTeamFolderName_(
+    payload.teamId,
+    payload.registrationReference,
+    payload.teamName
+  );
+  var teamFolder = findOrCreateSubFolder_(root, teamFolderName);
+  return { root: root, teamFolder: teamFolder, teamFolderName: teamFolderName };
 }
 
 function validateFileSignature_(bytes, mimeType) {
@@ -169,8 +220,8 @@ function decodeAndValidateUpload_(payload, expectedDocumentType, cfg) {
   }
 
   var mimeType = String(payload.mimeType || '').trim().toLowerCase();
-  var ext = mimeMap[mimeType];
-  if (!ext) {
+  var defaultExt = mimeMap[mimeType];
+  if (!defaultExt) {
     throw new Error('BadRequest: MIME type "' + mimeType + '" not permitted for ' + docType);
   }
 
@@ -185,7 +236,7 @@ function decodeAndValidateUpload_(payload, expectedDocumentType, cfg) {
   }
   if (bytes.length > cfg.maxFileSizeBytes) {
     throw new Error(
-      'BadRequest: file size (' + bytes.length + ' bytes) exceeds Apps Script limit (' + cfg.maxFileSizeBytes + ' bytes)'
+      'BadRequest: file size (' + bytes.length + ' bytes) exceeds limit (' + cfg.maxFileSizeBytes + ' bytes)'
     );
   }
 
@@ -194,7 +245,7 @@ function decodeAndValidateUpload_(payload, expectedDocumentType, cfg) {
   return {
     documentType: docType,
     mimeType: mimeType,
-    extension: ext,
+    extension: resolvePreferredExtension_(payload.originalFileName, mimeType, defaultExt),
     bytes: bytes,
   };
 }
@@ -227,55 +278,41 @@ function formatFileMetadata_(file, parentFolderId) {
 }
 
 /**
- * A. Create (or locate) team folders using unique team ID + readable reference
+ * A. Create (or locate) a single private team folder directly under CyRA_CTF_2027/
  */
 function createTeamFolder(payload, cfg) {
   var teamId = String(payload.teamId || '').trim();
   if (!teamId) {
     throw new Error('BadRequest: teamId is required');
   }
-  var registrationReference = String(payload.registrationReference || '').trim();
-  var teamFolderName = buildTeamFolderName_(teamId, registrationReference);
-  var categories = getOrCreateCategoryFolders_(cfg);
 
-  var participantTeamFolder = findOrCreateSubFolder_(categories.participantIds, teamFolderName);
-  var paymentTeamFolder = findOrCreateSubFolder_(categories.paymentProofs, teamFolderName);
-  var additionalTeamFolder = findOrCreateSubFolder_(categories.additionalDocs, teamFolderName);
+  var resolved = resolveTeamFolder_(payload, cfg);
+  var teamFolderId = resolved.teamFolder.getId();
 
   return {
-    folderId: participantTeamFolder.getId(),
-    rootFolderId: categories.root.getId(),
-    teamFolderName: teamFolderName,
-    participantIdsTeamFolderId: participantTeamFolder.getId(),
-    paymentProofsTeamFolderId: paymentTeamFolder.getId(),
-    additionalDocsTeamFolderId: additionalTeamFolder.getId(),
+    folderId: teamFolderId,
+    rootFolderId: resolved.root.getId(),
+    teamFolderName: resolved.teamFolderName,
+    participantIdsTeamFolderId: teamFolderId,
+    paymentProofsTeamFolderId: teamFolderId,
+    additionalDocsTeamFolderId: teamFolderId,
   };
 }
 
 /**
- * B. Create (or locate) participant-specific folder inside the team's Participant_IDs folder
+ * Legacy compatibility alias (no nested participant folders created).
  */
 function createParticipantFolder(payload, cfg) {
-  var teamId = String(payload.teamId || '').trim();
-  var participantId = String(payload.participantId || '').trim();
-  if (!teamId || !participantId) {
-    throw new Error('BadRequest: teamId and participantId are required');
-  }
-
-  var teamFolders = createTeamFolder(payload, cfg);
-  var participantIdsTeamFolder = DriveApp.getFolderById(teamFolders.participantIdsTeamFolderId);
-  var folderName = buildParticipantFolderName_(participantId, payload.participantOrder);
-  var participantFolder = findOrCreateSubFolder_(participantIdsTeamFolder, folderName);
-
+  var info = createTeamFolder(payload, cfg);
   return {
-    folderId: participantFolder.getId(),
-    parentTeamFolderId: participantIdsTeamFolder.getId(),
-    participantFolderName: folderName,
+    folderId: info.folderId,
+    parentTeamFolderId: info.folderId,
+    participantFolderName: info.teamFolderName,
   };
 }
 
 /**
- * C. Upload participant College ID image inside Participant_IDs/<TEAM>/<PARTICIPANT>/college_id.<ext>
+ * B. Upload participant College ID directly into <TEAM_FOLDER>/<player-name>-id.<ext>
  */
 function uploadParticipantID(payload, cfg) {
   var teamId = String(payload.teamId || '').trim();
@@ -286,8 +323,11 @@ function uploadParticipantID(payload, cfg) {
   }
 
   var validated = decodeAndValidateUpload_(payload, 'college_id', cfg);
-  var folderInfo = createParticipantFolder(payload, cfg);
-  var targetFolder = DriveApp.getFolderById(folderInfo.folderId);
+  var targetFolder = resolveTeamFolder_(payload, cfg).teamFolder;
+  var playerSlug = sanitizeSlugSegment_(
+    payload.participantName,
+    'player-' + String(payload.participantOrder || 1)
+  );
 
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -297,7 +337,7 @@ function uploadParticipantID(payload, cfg) {
       return formatFileMetadata_(existing, targetFolder.getId());
     }
 
-    var fileName = 'college_id.' + validated.extension;
+    var fileName = resolveUniqueFileName_(targetFolder, playerSlug + '-id', validated.extension);
     var blob = Utilities.newBlob(validated.bytes, validated.mimeType, fileName);
     var created = targetFolder.createFile(blob);
     created.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
@@ -312,7 +352,7 @@ function uploadParticipantID(payload, cfg) {
 }
 
 /**
- * D. Upload payment proof inside Payment_Proofs/<TEAM>/payment_screenshot.<ext>
+ * C. Upload payment proof directly into <TEAM_FOLDER>/payment-id.<ext>
  */
 function uploadPaymentProof(payload, cfg) {
   var teamId = String(payload.teamId || '').trim();
@@ -322,8 +362,7 @@ function uploadPaymentProof(payload, cfg) {
   }
 
   var validated = decodeAndValidateUpload_(payload, 'payment_proof', cfg);
-  var teamFolders = createTeamFolder(payload, cfg);
-  var targetFolder = DriveApp.getFolderById(teamFolders.paymentProofsTeamFolderId);
+  var targetFolder = resolveTeamFolder_(payload, cfg).teamFolder;
 
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -333,7 +372,7 @@ function uploadPaymentProof(payload, cfg) {
       return formatFileMetadata_(existing, targetFolder.getId());
     }
 
-    var fileName = 'payment_screenshot.' + validated.extension;
+    var fileName = resolveUniqueFileName_(targetFolder, 'payment-id', validated.extension);
     var blob = Utilities.newBlob(validated.bytes, validated.mimeType, fileName);
     var created = targetFolder.createFile(blob);
     created.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
@@ -355,8 +394,11 @@ function uploadAdditionalDocument(payload, cfg) {
   }
 
   var validated = decodeAndValidateUpload_(payload, 'additional_document', cfg);
-  var teamFolders = createTeamFolder(payload, cfg);
-  var targetFolder = DriveApp.getFolderById(teamFolders.additionalDocsTeamFolderId);
+  var targetFolder = resolveTeamFolder_(payload, cfg).teamFolder;
+  var baseSlug = sanitizeSlugSegment_(
+    String(payload.originalFileName || '').replace(/\.[^.]+$/, ''),
+    'additional-doc'
+  );
 
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -366,12 +408,11 @@ function uploadAdditionalDocument(payload, cfg) {
       return formatFileMetadata_(existing, targetFolder.getId());
     }
 
-    var baseName = sanitizeSafeSegment_(payload.originalFileName, 'additional_doc');
-    var fileName = baseName + '.' + validated.extension;
+    var fileName = resolveUniqueFileName_(targetFolder, baseSlug, validated.extension);
     var blob = Utilities.newBlob(validated.bytes, validated.mimeType, fileName);
     var created = targetFolder.createFile(blob);
     created.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
-    created.setDescription('CyRA CTF 1.0 Additional Document | Team ' + teamId + ' [cyra-idem:' + idempotencyKey + ']');
+    created.setDescription('CyRA CTF 1.0 Document | Team ' + teamId + ' [cyra-idem:' + idempotencyKey + ']');
 
     return formatFileMetadata_(created, targetFolder.getId());
   } finally {
@@ -380,7 +421,7 @@ function uploadAdditionalDocument(payload, cfg) {
 }
 
 /**
- * E. Retrieve document metadata without exposing Drive sharing URLs
+ * D. Retrieve document metadata without exposing Drive sharing URLs
  */
 function getDocumentMetadata(payload) {
   var fileId = String(payload.fileId || '').trim();
@@ -399,7 +440,7 @@ function getDocumentMetadata(payload) {
 }
 
 /**
- * F. Retrieve private document bytes for authenticated backend streaming
+ * E. Retrieve private document bytes for authenticated backend streaming
  */
 function getDocument(payload) {
   var fileId = String(payload.fileId || '').trim();
@@ -428,7 +469,7 @@ function getDocument(payload) {
 }
 
 /**
- * G. Archive old document to Archived_Documents/<TEAM>/ and store replacement cleanly
+ * F. Archive old document in Archived_Documents/ and store replacement cleanly in <TEAM_FOLDER>/
  */
 function replaceDocument(payload, cfg) {
   var existingFileId = String(payload.existingFileId || '').trim();
@@ -442,23 +483,11 @@ function replaceDocument(payload, cfg) {
   }
 
   var validated = decodeAndValidateUpload_(payload, docType, cfg);
-  var categories = getOrCreateCategoryFolders_(cfg);
-  var teamFolderName = buildTeamFolderName_(teamId, payload.registrationReference);
-  var archiveTeamFolder = findOrCreateSubFolder_(categories.archivedDocs, teamFolderName);
+  var resolved = resolveTeamFolder_(payload, cfg);
+  var targetFolder = resolved.teamFolder;
+  var archiveFolder = findOrCreateSubFolder_(resolved.root, CYRA_CONFIG_DEFAULTS.ARCHIVED_DOCS_DIR);
 
   var oldFile = DriveApp.getFileById(existingFileId);
-  var oldParents = oldFile.getParents();
-  var targetFolder = oldParents.hasNext() ? oldParents.next() : null;
-
-  if (!targetFolder) {
-    if (docType === 'college_id') {
-      targetFolder = DriveApp.getFolderById(createParticipantFolder(payload, cfg).folderId);
-    } else if (docType === 'payment_proof') {
-      targetFolder = DriveApp.getFolderById(createTeamFolder(payload, cfg).paymentProofsTeamFolderId);
-    } else {
-      targetFolder = DriveApp.getFolderById(createTeamFolder(payload, cfg).additionalDocsTeamFolderId);
-    }
-  }
 
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -467,24 +496,25 @@ function replaceDocument(payload, cfg) {
     if (existingNew) {
       return {
         archivedFileId: existingFileId,
-        archivedFolderId: archiveTeamFolder.getId(),
+        archivedFolderId: archiveFolder.getId(),
         replacementReason: reason,
         newDocument: formatFileMetadata_(existingNew, targetFolder.getId()),
       };
     }
 
-    // Move previous file to Archived_Documents/<TEAM>/ with timestamp prefix (preserve evidence)
-    var archivePrefix = new Date().toISOString().replace(/[:.]/g, '-') + '_';
+    var safeRefPrefix = sanitizeSafeSegment_(payload.registrationReference, 'TEAM') + '_';
+    var archivePrefix = safeRefPrefix + new Date().toISOString().replace(/[:.]/g, '-') + '_';
     oldFile.setName(archivePrefix + oldFile.getName());
-    oldFile.moveTo(archiveTeamFolder);
+    oldFile.moveTo(archiveFolder);
 
-    var newFileName =
+    var baseName =
       docType === 'college_id'
-        ? 'college_id.' + validated.extension
+        ? sanitizeSlugSegment_(payload.participantName, 'player-' + String(payload.participantOrder || 1)) + '-id'
         : docType === 'payment_proof'
-          ? 'payment_screenshot.' + validated.extension
-          : sanitizeSafeSegment_(payload.originalFileName, 'replaced_doc') + '.' + validated.extension;
+          ? 'payment-id'
+          : sanitizeSlugSegment_(String(payload.originalFileName || '').replace(/\.[^.]+$/, ''), 'replaced-doc');
 
+    var newFileName = resolveUniqueFileName_(targetFolder, baseName, validated.extension);
     var blob = Utilities.newBlob(validated.bytes, validated.mimeType, newFileName);
     var newFile = targetFolder.createFile(blob);
     newFile.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
@@ -494,7 +524,7 @@ function replaceDocument(payload, cfg) {
 
     return {
       archivedFileId: existingFileId,
-      archivedFolderId: archiveTeamFolder.getId(),
+      archivedFolderId: archiveFolder.getId(),
       replacementReason: reason,
       replacedAt: new Date().toISOString(),
       newDocument: formatFileMetadata_(newFile, targetFolder.getId()),
@@ -505,7 +535,7 @@ function replaceDocument(payload, cfg) {
 }
 
 /**
- * H. Trash files & team/participant folders in Google Drive when an admin deletes a team or participant
+ * G. Trash files & team folder in Google Drive when an admin deletes a team or participant
  */
 function trashFolderByNameIfPresent_(parentFolder, name) {
   if (!parentFolder || !name) return false;
@@ -542,32 +572,43 @@ function deleteDocuments(payload, cfg) {
 
   var teamId = String(payload.teamId || '').trim();
   var registrationReference = String(payload.registrationReference || '').trim();
-  if (teamId) {
-    var categories = getOrCreateCategoryFolders_(cfg);
-    var teamFolderName = buildTeamFolderName_(teamId, registrationReference);
+  var teamName = String(payload.teamName || '').trim();
+  var driveFolderId = String(payload.driveFolderId || '').trim();
 
-    if (payload.trashTeamFolders === true) {
-      var parents = [
-        categories.participantIds,
-        categories.paymentProofs,
-        categories.additionalDocs,
-        categories.archivedDocs,
-      ];
-      for (var p = 0; p < parents.length; p++) {
-        if (trashFolderByNameIfPresent_(parents[p], teamFolderName)) {
+  if (payload.trashTeamFolders === true) {
+    if (driveFolderId) {
+      try {
+        var directFolder = DriveApp.getFolderById(driveFolderId);
+        if (!directFolder.isTrashed()) {
+          directFolder.setTrashed(true);
           trashedFolderCount += 1;
         }
+      } catch (_err2) {
+        // Ignore missing folder ID
       }
-    } else if (payload.participantId) {
-      var teamIter = categories.participantIds.getFoldersByName(teamFolderName);
-      if (teamIter.hasNext()) {
-        var teamFolder = teamIter.next();
-        var participantFolderName = buildParticipantFolderName_(
-          String(payload.participantId),
-          payload.participantOrder
-        );
-        if (trashFolderByNameIfPresent_(teamFolder, participantFolderName)) {
-          trashedFolderCount += 1;
+    }
+
+    if (teamId) {
+      var root = getOrCreateRootFolder_(cfg);
+      var flatName = buildTeamFolderName_(teamId, registrationReference, teamName);
+      if (trashFolderByNameIfPresent_(root, flatName)) {
+        trashedFolderCount += 1;
+      }
+
+      // Clean legacy pre-simplification category folders if present
+      var legacyBaseName = buildTeamFolderName_(teamId, registrationReference, '');
+      var legacyContainers = [
+        CYRA_CONFIG_DEFAULTS.PARTICIPANT_IDS_DIR,
+        CYRA_CONFIG_DEFAULTS.PAYMENT_PROOFS_DIR,
+        CYRA_CONFIG_DEFAULTS.ADDITIONAL_DOCS_DIR,
+        CYRA_CONFIG_DEFAULTS.ARCHIVED_DOCS_DIR,
+      ];
+      for (var c = 0; c < legacyContainers.length; c++) {
+        var parentIter = root.getFoldersByName(legacyContainers[c]);
+        if (parentIter.hasNext()) {
+          if (trashFolderByNameIfPresent_(parentIter.next(), legacyBaseName)) {
+            trashedFolderCount += 1;
+          }
         }
       }
     }
@@ -582,12 +623,12 @@ function deleteDocuments(payload, cfg) {
 }
 
 function healthCheck(_payload, cfg) {
-  var categories = getOrCreateCategoryFolders_(cfg);
+  var root = getOrCreateRootFolder_(cfg);
   return {
     status: 'healthy',
     service: 'cyra-ctf-apps-script-drive-bridge',
-    rootFolderId: categories.root.getId(),
-    rootFolderName: categories.root.getName(),
+    rootFolderId: root.getId(),
+    rootFolderName: root.getName(),
     maxFileSizeBytes: cfg.maxFileSizeBytes,
     replayWindowSeconds: cfg.replayWindowSeconds,
     timestamp: new Date().toISOString(),

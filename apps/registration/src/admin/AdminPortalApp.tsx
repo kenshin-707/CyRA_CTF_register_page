@@ -2,27 +2,26 @@ import { useCallback, useEffect, useState } from 'react';
 import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import type {
+  AdminDashboardSummary,
   AdminUserRecord,
-  CredentialStatusRecord,
+  PublicRegistrationStats,
   TeamRecord,
 } from '../lib/types';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { AdminShell } from './components/AdminShell';
 import { LoginPage } from './components/LoginPage';
 import { AdminSettingsModule } from './modules/AdminSettingsModule';
+import { CategoryTeamsModule } from './modules/CategoryTeamsModule';
 import { CredentialExportModule } from './modules/CredentialExportModule';
 import { CredentialsModule } from './modules/CredentialsModule';
 import { DocumentsModule } from './modules/DocumentsModule';
 import { EmailDeliveryModule } from './modules/EmailDeliveryModule';
 import { EventConfigModule } from './modules/EventConfigModule';
 import { OverviewModule } from './modules/OverviewModule';
-import { ParticipantsModule } from './modules/ParticipantsModule';
 import { PaymentsModule } from './modules/PaymentsModule';
 import { RegistrationsModule } from './modules/RegistrationsModule';
 import {
-  fetchAllTeamsWithDetails,
-  fetchCredentialStatuses,
-  fetchEventConfig,
+  fetchAdminDashboardSummary,
   getCurrentAdminProfile,
   toggleRegistrationOpen,
 } from './services/adminService';
@@ -31,11 +30,15 @@ export function AdminPortalApp() {
   const navigate = useNavigate();
   const [admin, setAdmin] = useState<AdminUserRecord | null>(null);
   const [checkingSession, setCheckingSession] = useState(isSupabaseConfigured);
-  const [teams, setTeams] = useState<TeamRecord[]>([]);
-  const [credentials, setCredentials] = useState<CredentialStatusRecord[]>([]);
-  const [registrationOpen, setRegistrationOpen] = useState<boolean | null>(null);
+
+  const [summary, setSummary] = useState<AdminDashboardSummary | null>(null);
+  const [recentTeams, setRecentTeams] = useState<TeamRecord[]>([]);
+  const [registrationState, setRegistrationState] = useState<PublicRegistrationStats | null>(null);
+  const [outgoingEmailsEnabled, setOutgoingEmailsEnabled] = useState(false);
+
   const [togglingRegistration, setTogglingRegistration] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
   const [banner, setBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   useEffect(() => {
@@ -60,26 +63,14 @@ export function AdminPortalApp() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [teamsData, cfgData] = await Promise.all([
-        fetchAllTeamsWithDetails(),
-        fetchEventConfig().catch(() => null),
-      ]);
-      setTeams(teamsData);
-      if (cfgData) {
-        setRegistrationOpen(cfgData.registration_open);
-      }
-
-      try {
-        const credsData = await fetchCredentialStatuses();
-        setCredentials(credsData);
-      } catch (credErr) {
-        notify(
-          'err',
-          `Backend notice: ${credErr instanceof Error ? credErr.message : 'Unavailable'}`
-        );
-      }
+      const res = await fetchAdminDashboardSummary();
+      setSummary(res.summary);
+      setRecentTeams(res.recent_teams ?? []);
+      setRegistrationState(res.registration_state);
+      setOutgoingEmailsEnabled(res.outgoing_emails_enabled);
+      setRefreshKey((k) => k + 1);
     } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'Failed to load admin data');
+      notify('err', err instanceof Error ? err.message : 'Failed to load dashboard summary');
     } finally {
       setLoading(false);
     }
@@ -109,22 +100,22 @@ export function AdminPortalApp() {
   }, []);
 
   const handleToggleRegistration = useCallback(async () => {
-    if (registrationOpen === null) return;
-    const nextState = !registrationOpen;
+    if (!registrationState) return;
+    const nextOpen = registrationState.registration_status !== 'open';
     setTogglingRegistration(true);
     try {
-      const updated = await toggleRegistrationOpen(nextState);
-      setRegistrationOpen(updated.registration_open);
+      const updated = await toggleRegistrationOpen(nextOpen);
+      setRegistrationState(updated.registration_state);
       notify(
         'ok',
-        `Public registration is now ${updated.registration_open ? 'OPEN' : 'CLOSED'}.`
+        `Public registration updated: ${updated.registration_state.status_label}.`
       );
     } catch (err) {
       notify('err', err instanceof Error ? err.message : 'Unable to toggle registration');
     } finally {
       setTogglingRegistration(false);
     }
-  }, [registrationOpen, notify]);
+  }, [registrationState, notify]);
 
   useEffect(() => {
     if (admin) {
@@ -157,7 +148,7 @@ export function AdminPortalApp() {
     <AdminShell
       admin={admin}
       loading={loading}
-      registrationOpen={registrationOpen}
+      registrationState={registrationState}
       togglingRegistration={togglingRegistration}
       banner={banner}
       onDismissBanner={() => setBanner(null)}
@@ -165,8 +156,8 @@ export function AdminPortalApp() {
       onToggleRegistration={() => void handleToggleRegistration()}
       onSignedOut={() => {
         setAdmin(null);
-        setTeams([]);
-        setCredentials([]);
+        setSummary(null);
+        setRecentTeams([]);
         navigate('/k3nsh1n', { replace: true });
       }}
     >
@@ -176,59 +167,76 @@ export function AdminPortalApp() {
           path="dashboard"
           element={
             <OverviewModule
-              teams={teams}
-              credentials={credentials}
-              registrationOpen={registrationOpen}
+              summary={summary}
+              recentTeams={recentTeams}
+              registrationState={registrationState}
+              outgoingEmailsEnabled={outgoingEmailsEnabled}
               togglingRegistration={togglingRegistration}
               onToggleRegistration={() => void handleToggleRegistration()}
+              onReload={loadData}
+              onNotice={notify}
             />
           }
         />
         <Route
           path="teams"
-          element={<RegistrationsModule teams={teams} onReload={loadData} onNotice={notify} />}
+          element={
+            <RegistrationsModule refreshKey={refreshKey} onReload={loadData} onNotice={notify} />
+          }
+        />
+        <Route
+          path="internal-teams"
+          element={
+            <CategoryTeamsModule
+              category="internal"
+              refreshKey={refreshKey}
+              onReload={loadData}
+              onNotice={notify}
+            />
+          }
+        />
+        <Route
+          path="external-teams"
+          element={
+            <CategoryTeamsModule
+              category="external"
+              refreshKey={refreshKey}
+              onReload={loadData}
+              onNotice={notify}
+            />
+          }
         />
         <Route
           path="internal-participants"
-          element={
-            <ParticipantsModule
-              category="internal"
-              teams={teams}
-              onReload={loadData}
-              onNotice={notify}
-            />
-          }
+          element={<Navigate to="/k3nsh1n/internal-teams" replace />}
         />
         <Route
           path="external-participants"
-          element={
-            <ParticipantsModule
-              category="external"
-              teams={teams}
-              onReload={loadData}
-              onNotice={notify}
-            />
-          }
+          element={<Navigate to="/k3nsh1n/external-teams" replace />}
         />
         <Route
           path="payments"
-          element={<PaymentsModule teams={teams} onReload={loadData} onNotice={notify} />}
+          element={
+            <PaymentsModule refreshKey={refreshKey} onReload={loadData} onNotice={notify} />
+          }
         />
         <Route
           path="documents"
-          element={<DocumentsModule teams={teams} onReload={loadData} onNotice={notify} />}
+          element={
+            <DocumentsModule refreshKey={refreshKey} onReload={loadData} onNotice={notify} />
+          }
         />
         <Route
           path="credentials"
           element={
-            <CredentialsModule credentials={credentials} onReload={loadData} onNotice={notify} />
+            <CredentialsModule refreshKey={refreshKey} onReload={loadData} onNotice={notify} />
           }
         />
         <Route path="export" element={<CredentialExportModule onNotice={notify} />} />
         <Route
           path="emails"
           element={
-            <EmailDeliveryModule credentials={credentials} onReload={loadData} onNotice={notify} />
+            <EmailDeliveryModule refreshKey={refreshKey} onReload={loadData} onNotice={notify} />
           }
         />
         <Route path="config" element={<EventConfigModule onNotice={notify} />} />

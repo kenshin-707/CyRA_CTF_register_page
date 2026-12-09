@@ -1,5 +1,5 @@
-import { Suspense, lazy } from 'react';
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { Suspense, lazy, useEffect, useState } from 'react';
+import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { Footer } from './components/Footer';
 import { Navbar } from './components/Navbar';
@@ -8,28 +8,70 @@ import { ScenicBackdrop } from './components/ScenicBackdrop';
 import { useEventConfig } from './hooks/useEventConfig';
 import { usePublicStats } from './hooks/usePublicStats';
 import { useTheme } from './hooks/useTheme';
+import type { HomeSectionId } from './lib/navigation';
+import { ContactPage } from './pages/ContactPage';
 import { HomePage } from './pages/HomePage';
+import { PrivacyPage } from './pages/PrivacyPage';
 import { RegisterPage } from './pages/RegisterPage';
+import { RulesPage } from './pages/RulesPage';
+import { TermsPage } from './pages/TermsPage';
 
 const AdminPortalApp = lazy(() => import('./admin/AdminPortalApp'));
 
 function PublicExperience() {
+  const location = useLocation();
   const { theme, toggleTheme } = useTheme();
   const { config } = useEventConfig();
-  const { stats } = usePublicStats();
+  const { stats, refreshStats } = usePublicStats();
+  const [activeSection, setActiveSection] = useState<HomeSectionId>('Home');
+
+  useEffect(() => {
+    if (location.pathname === '/') {
+      void refreshStats();
+    } else {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }, [location.pathname, refreshStats]);
 
   return (
     <div className="relative flex min-h-screen flex-col bg-white text-deep-violet transition-colors duration-300 dark:bg-dark-bg dark:text-dark-text">
       <ScenicBackdrop />
       <SakuraCanvas theme={theme} intensity="normal" />
 
-      <Navbar theme={theme} onToggleTheme={toggleTheme} />
+      <Navbar
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        activeSection={activeSection}
+        onSectionSelected={setActiveSection}
+      />
 
       <main className="flex-1">
         <Routes>
-          <Route path="/" element={<HomePage config={config} stats={stats} />} />
+          <Route
+            path="/"
+            element={
+              <HomePage
+                config={config}
+                stats={stats}
+                onActiveSectionChange={setActiveSection}
+              />
+            }
+          />
           <Route path="/register" element={<RegisterPage config={config} stats={stats} />} />
-          <Route path="*" element={<HomePage config={config} stats={stats} />} />
+          <Route path="/contact" element={<ContactPage config={config} />} />
+          <Route path="/rules" element={<RulesPage config={config} />} />
+          <Route path="/terms" element={<TermsPage config={config} />} />
+          <Route path="/privacy" element={<PrivacyPage config={config} />} />
+          <Route
+            path="*"
+            element={
+              <HomePage
+                config={config}
+                stats={stats}
+                onActiveSectionChange={setActiveSection}
+              />
+            }
+          />
         </Routes>
       </main>
 

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
@@ -11,53 +12,70 @@ import {
   XCircle,
 } from 'lucide-react';
 import { MAX_PARTICIPANT_CAPACITY } from '../../lib/constants';
-import type { CredentialStatusRecord, TeamRecord } from '../../lib/types';
+import type {
+  AdminDashboardSummary,
+  PublicRegistrationStats,
+  TeamRecord,
+} from '../../lib/types';
 import { StatusBadge } from '../components/StatusBadge';
+import { TeamDetailModal } from '../components/TeamDetailModal';
 
 export function OverviewModule({
-  teams,
-  credentials,
-  registrationOpen,
+  summary,
+  recentTeams,
+  registrationState,
+  outgoingEmailsEnabled,
   togglingRegistration,
   onToggleRegistration,
+  onReload,
+  onNotice,
 }: {
-  teams: TeamRecord[];
-  credentials: CredentialStatusRecord[];
-  registrationOpen: boolean | null;
+  summary: AdminDashboardSummary | null;
+  recentTeams: TeamRecord[];
+  registrationState: PublicRegistrationStats | null;
+  outgoingEmailsEnabled: boolean;
   togglingRegistration: boolean;
   onToggleRegistration: () => void;
+  onReload: () => Promise<void>;
+  onNotice: (type: 'ok' | 'err', text: string) => void;
 }) {
-  const activeTeams = teams.filter((t) => t.registration_status !== 'rejected');
-  const activeParticipants = activeTeams.reduce((s, t) => s + t.team_size, 0);
+  const [inspectTeamId, setInspectTeamId] = useState<string | null>(null);
+
+  const activeParticipants = summary?.total_participants ?? 0;
   const remainingSlots = Math.max(0, MAX_PARTICIPANT_CAPACITY - activeParticipants);
-  const totalTeams = teams.length;
-  const totalParticipants = teams.reduce((s, t) => s + t.team_size, 0);
-  const internalTeams = teams.filter((t) => t.team_category === 'internal').length;
-  const externalTeams = teams.filter((t) => t.team_category === 'external').length;
-  const pendingPayments = teams.filter((t) => t.payment_status === 'pending_verification').length;
-  const approvedRegs = teams.filter((t) => t.registration_status === 'approved').length;
-  const rejectedRegs = teams.filter((t) => t.registration_status === 'rejected').length;
-  const failedUploads = teams.filter((t) => t.upload_status === 'upload_failed').length;
-  const credsGenerated = credentials.filter((c) => c.credential_status === 'credentials_generated').length;
-  const emailsSent = credentials.filter((c) => c.email_delivery_status === 'email_sent').length;
-  const emailsFailed = credentials.filter((c) => c.email_delivery_status === 'email_failed').length;
-  const provisioned = credentials.filter(
-    (c) => c.platform_provisioning_status === 'platform_account_provisioned'
-  ).length;
-  const verifiedRevenue = teams
-    .filter((t) => t.payment_status === 'approved')
-    .reduce((s, t) => s + t.expected_amount_inr, 0);
+  const credsGenerated = summary?.credentials_generated ?? 0;
+  const provisioned = summary?.platform_provisioned ?? 0;
+  const emailsSent = summary?.emails_sent ?? 0;
+  const emailsFailed = summary?.emails_failed ?? 0;
+  const pendingPayments = summary?.pending_payments ?? 0;
+  const failedUploads = summary?.failed_uploads ?? 0;
+
+  const isOpen = registrationState?.registration_status === 'open';
 
   const cards = [
-    { label: 'Total Teams', value: totalTeams, icon: Users },
-    { label: 'Total Participants', value: totalParticipants, icon: Users },
-    { label: 'Internal / External', value: `${internalTeams} / ${externalTeams}`, icon: Users },
-    { label: 'Pending Payments', value: pendingPayments, icon: CreditCard, highlight: pendingPayments > 0 },
-    { label: 'Approved Registrations', value: approvedRegs, icon: CheckCircle2 },
-    { label: 'Rejected Registrations', value: rejectedRegs, icon: XCircle },
-    { label: 'Verified Fees Collected', value: `₹${verifiedRevenue}`, icon: CreditCard },
+    { label: 'Total Teams', value: summary?.total_teams ?? 0, icon: Users },
+    { label: 'Active Participants', value: activeParticipants, icon: Users },
+    {
+      label: 'Internal / External',
+      value: `${summary?.internal_teams ?? 0} / ${summary?.external_teams ?? 0}`,
+      icon: Users,
+    },
+    {
+      label: 'Pending Payments',
+      value: pendingPayments,
+      icon: CreditCard,
+      highlight: pendingPayments > 0,
+    },
+    { label: 'Approved Registrations', value: summary?.approved_registrations ?? 0, icon: CheckCircle2 },
+    { label: 'Rejected Registrations', value: summary?.rejected_registrations ?? 0, icon: XCircle },
+    { label: 'Verified Fees Collected', value: `₹${summary?.verified_revenue_inr ?? 0}`, icon: CreditCard },
     { label: 'Credentials Generated', value: credsGenerated, icon: KeyRound },
-    { label: 'Emails Sent / Failed', value: `${emailsSent} / ${emailsFailed}`, icon: Mail, highlight: emailsFailed > 0 },
+    {
+      label: 'Creds Sent / Failed',
+      value: `${emailsSent} / ${emailsFailed}`,
+      icon: Mail,
+      highlight: emailsFailed > 0,
+    },
     { label: 'Platform Provisioned', value: `${provisioned} / ${credsGenerated}`, icon: CheckCircle2 },
   ];
 
@@ -67,20 +85,21 @@ export function OverviewModule({
         <div>
           <h2 className="font-orbitron text-xl font-bold text-white">Dashboard Overview</h2>
           <p className="text-xs text-[#BCAEFF]">
-            Live operational summary across Supabase registrations, Google Drive documents, credentials, and Resend delivery.
+            Aggregated server-side operational summary across teams, two-stage payments, Drive documents, and team-leader email delivery.
           </p>
         </div>
 
-        {registrationOpen !== null && (
-          <div className="admin-panel flex items-center gap-3 rounded-2xl px-4 py-2.5 text-xs">
+        {registrationState && (
+          <div className="admin-panel flex flex-wrap items-center gap-3 rounded-2xl px-4 py-2.5 text-xs">
             <div>
               <div className="font-mono text-[10px] uppercase text-[#BCAEFF]">
-                Capacity: {activeParticipants.toLocaleString()} / {MAX_PARTICIPANT_CAPACITY.toLocaleString()} ({remainingSlots.toLocaleString()} left)
+                Capacity: {activeParticipants.toLocaleString()} /{' '}
+                {MAX_PARTICIPANT_CAPACITY.toLocaleString()} ({remainingSlots.toLocaleString()} left)
               </div>
               <div className="font-semibold text-white">
                 Public Portal:{' '}
-                <span className={registrationOpen ? 'text-emerald-300' : 'text-rose-300'}>
-                  {registrationOpen ? 'OPEN' : 'CLOSED'}
+                <span className={isOpen ? 'text-emerald-300' : 'text-rose-300'}>
+                  {registrationState.status_label}
                 </span>
               </div>
             </div>
@@ -89,7 +108,7 @@ export function OverviewModule({
               disabled={togglingRegistration}
               onClick={onToggleRegistration}
               className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 font-orbitron text-[11px] font-bold uppercase text-white transition disabled:opacity-50 ${
-                registrationOpen
+                isOpen
                   ? 'bg-rose-600 hover:bg-rose-700'
                   : 'bg-emerald-600 hover:bg-emerald-700'
               }`}
@@ -97,7 +116,7 @@ export function OverviewModule({
               <Power className="h-3.5 w-3.5" />
               {togglingRegistration
                 ? 'Updating...'
-                : registrationOpen
+                : isOpen
                   ? 'Close Registration'
                   : 'Open Registration'}
             </button>
@@ -105,15 +124,24 @@ export function OverviewModule({
         )}
       </div>
 
+      {!outgoingEmailsEnabled && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+          <span>
+            <strong>Testing Mode Active:</strong> Outgoing emails are currently paused — Stage 1 and Stage 2 team-leader emails queue safely without sending until enabled in Email Management.
+          </span>
+          <Link to="/k3nsh1n/emails" className="font-bold text-[#FF9FCA] hover:underline">
+            Configure Email Switch →
+          </Link>
+        </div>
+      )}
+
       <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-5">
         {cards.map((c) => {
           const Icon = c.icon;
           return (
             <div
               key={c.label}
-              className={`admin-panel rounded-xl p-4 ${
-                c.highlight ? 'border-[#FF9FCA]/60' : ''
-              }`}
+              className={`admin-panel rounded-xl p-4 ${c.highlight ? 'border-[#FF9FCA]/60' : ''}`}
             >
               <div className="flex items-center justify-between text-[#BCAEFF]">
                 <span className="text-[11px] font-semibold uppercase tracking-wider">{c.label}</span>
@@ -130,28 +158,35 @@ export function OverviewModule({
           <div className="flex items-center justify-between">
             <h3 className="font-orbitron text-sm font-bold text-white">Recent Registrations</h3>
             <Link to="/k3nsh1n/teams" className="text-xs font-semibold text-[#FF9FCA] hover:underline">
-              View All →
+              View All Teams →
             </Link>
           </div>
           <div className="mt-4 space-y-2.5 text-xs">
-            {teams.slice(0, 6).map((t) => (
-              <div
+            {recentTeams.map((t) => (
+              <button
                 key={t.id}
-                className="flex items-center justify-between rounded-xl border border-[#8B75FF]/15 bg-[#090814]/70 px-3.5 py-2.5"
+                type="button"
+                onClick={() => setInspectTeamId(t.id)}
+                className="flex w-full items-center justify-between rounded-xl border border-[#8B75FF]/15 bg-[#090814]/70 px-3.5 py-2.5 text-left transition hover:border-[#FF9FCA]/45"
               >
                 <div>
                   <div className="font-semibold text-white">
                     {t.team_name}{' '}
-                    <span className="font-mono text-[11px] text-[#FF9FCA]">({t.registration_reference})</span>
+                    <span className="font-mono text-[11px] text-[#FF9FCA]">
+                      ({t.registration_reference})
+                    </span>
                   </div>
                   <div className="text-[#BCAEFF]">
-                    {t.team_category.toUpperCase()} · {t.team_size} member(s) · ₹{t.expected_amount_inr}
+                    {t.team_category.toUpperCase()} · Leader: {t.leader_name} · {t.team_size} member(s) · ₹{t.expected_amount_inr}
                   </div>
                 </div>
-                <StatusBadge status={t.registration_status} />
-              </div>
+                <div className="flex flex-col items-end gap-1">
+                  <StatusBadge status={t.registration_status} />
+                  <StatusBadge status={t.payment_status} />
+                </div>
+              </button>
             ))}
-            {teams.length === 0 && (
+            {recentTeams.length === 0 && (
               <div className="py-6 text-center text-[#BCAEFF]/70">No registrations recorded yet.</div>
             )}
           </div>
@@ -166,7 +201,7 @@ export function OverviewModule({
             >
               <span className="flex items-center gap-2.5">
                 <AlertCircle className="h-4 w-4 text-amber-300" />
-                <span>Payments awaiting verification</span>
+                <span>Teams awaiting payment verification</span>
               </span>
               <span className="font-orbitron font-bold text-white">{pendingPayments}</span>
             </Link>
@@ -188,7 +223,9 @@ export function OverviewModule({
                 <KeyRound className="h-4 w-4 text-[#8B75FF]" />
                 <span>Credentials pending CTF platform provisioning</span>
               </span>
-              <span className="font-orbitron font-bold text-white">{credsGenerated - provisioned}</span>
+              <span className="font-orbitron font-bold text-white">
+                {Math.max(0, credsGenerated - provisioned)}
+              </span>
             </Link>
             <Link
               to="/k3nsh1n/emails"
@@ -203,6 +240,13 @@ export function OverviewModule({
           </div>
         </div>
       </div>
+
+      <TeamDetailModal
+        teamId={inspectTeamId}
+        onClose={() => setInspectTeamId(null)}
+        onUpdated={onReload}
+        onNotice={onNotice}
+      />
     </div>
   );
 }

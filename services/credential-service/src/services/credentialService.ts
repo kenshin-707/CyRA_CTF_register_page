@@ -2,10 +2,11 @@ import { stringify } from 'csv-stringify/sync';
 import { getEnv } from '../config/env.js';
 import { getSupabaseAdmin } from '../config/supabase.js';
 import { sendResendEmail } from '../email/resendClient.js';
-import { buildCredentialEmail } from '../email/templates.js';
+import { buildTeamCredentialsEmail, type TeamCredentialMemberRow } from '../email/templates.js';
 import { recordAdminAuditLog } from '../security/audit.js';
 import type { AuthenticatedAdmin } from '../security/auth.js';
 import { decryptPassword, encryptPassword, generateSecurePassword } from '../security/crypto.js';
+import { isOutgoingEmailsEnabled } from './emailQueueService.js';
 
 export interface GenerateCredentialsOptions {
   teamId?: string;
@@ -122,16 +123,27 @@ export async function generateCredentialsForApprovedParticipants(
 }
 
 /**
- * Decrypts and dispatches CTF credential emails individually via Resend.
- * Idempotent: skips any credential already marked `email_sent`.
+ * Decrypts and dispatches consolidated CTF credential emails EXCLUSIVELY to Team Leaders.
+ * Never regenerates passwords, preserves DB records on email failure, and uses 1 batch DB update per team.
  */
 export async function sendCredentialEmails(options: SendEmailsOptions): Promise<{
   sentCount: number;
   failedCount: number;
   skippedAlreadySentCount: number;
+  pausedByKillSwitch?: boolean;
 }> {
   const supabase = getSupabaseAdmin();
   const env = getEnv();
+
+  const outgoingEnabled = await isOutgoingEmailsEnabled();
+  if (!outgoingEnabled) {
+    return {
+      sentCount: 0,
+      failedCount: 0,
+      skippedAlreadySentCount: 0,
+      pausedByKillSwitch: true,
+    };
+  }
 
   let credQuery = supabase
     .from('ctf_credentials')
@@ -146,8 +158,8 @@ export async function sendCredentialEmails(options: SendEmailsOptions): Promise<
       credential_status,
       email_delivery_status,
       email_attempts,
-      participants!inner ( full_name, email ),
-      teams!inner ( team_name, registration_reference, leader_name, registration_status, payment_status )
+      participants!inner ( full_name, is_leader, participant_order ),
+      teams!inner ( id, team_name, team_category, registration_reference, leader_name, leader_email, registration_status, payment_status )
     `
     )
     .eq('credential_status', 'credentials_generated')
@@ -168,77 +180,182 @@ export async function sendCredentialEmails(options: SendEmailsOptions): Promise<
 
   const { data: contactCfg } = await supabase
     .from('event_config')
-    .select('contact_email, contact_phone')
+    .select('contact_email, contact_phone, ctf_platform_url')
     .limit(1)
     .maybeSingle();
+
+  // Group all credentials by team_id so each team leader receives at most ONE email
+  const rowsByTeam = new Map<string, Array<(typeof rows)[number]>>();
+  for (const row of rows ?? []) {
+    const tid = row.team_id as string;
+    const list = rowsByTeam.get(tid) ?? [];
+    list.push(row);
+    rowsByTeam.set(tid, list);
+  }
 
   let sentCount = 0;
   let failedCount = 0;
   let skippedAlreadySentCount = 0;
 
-  for (const row of rows ?? []) {
-    if (row.email_delivery_status === 'email_sent') {
+  for (const [teamId, teamCreds] of rowsByTeam.entries()) {
+    const allAlreadySent = teamCreds.every((r) => r.email_delivery_status === 'email_sent');
+    if (allAlreadySent) {
       skippedAlreadySentCount += 1;
       continue;
     }
 
-    if (options.mode === 'retry_failed' && row.email_delivery_status !== 'email_failed') {
+    if (
+      options.mode === 'retry_failed' &&
+      !teamCreds.some((r) => r.email_delivery_status === 'email_failed')
+    ) {
       continue;
     }
-    if (options.mode === 'pending_only' && row.email_delivery_status !== 'pending') {
+    if (
+      options.mode === 'pending_only' &&
+      !teamCreds.some((r) => r.email_delivery_status === 'pending')
+    ) {
       continue;
     }
 
-    const participant = Array.isArray(row.participants) ? row.participants[0] : row.participants;
-    const team = Array.isArray(row.teams) ? row.teams[0] : row.teams;
-    if (!participant || !team) continue;
+    const firstTeamRaw = teamCreds[0]?.teams;
+    const team = Array.isArray(firstTeamRaw) ? firstTeamRaw[0] : firstTeamRaw;
+    if (!team || !team.leader_email) continue;
 
-    const plaintextPassword = decryptPassword(
-      row.encrypted_password as string,
-      env.encryptionKeys,
-      row.encryption_key_version as string
-    );
-
-    const content = buildCredentialEmail({
-      username: row.platform_username as string,
-      password: plaintextPassword,
-      participantName: participant.full_name as string,
-      teamName: team.team_name as string,
-      captainName: (team.leader_name as string) || 'Team Captain',
-      registrationReference: team.registration_reference as string,
-      contactEmail: (contactCfg?.contact_email as string | null) ?? undefined,
-      contactPhone: (contactCfg?.contact_phone as string | null) ?? undefined,
-    });
-
-    const nextAttempt = Number(row.email_attempts ?? 0) + 1;
-    const idempotencyKey = `cyra-cred-${row.participant_id}-attempt-${nextAttempt}`;
-    const result = await sendResendEmail({
-      to: participant.email as string,
-      content,
-      idempotencyKey,
-    });
-
-    if (result.success) {
-      await supabase
+    // Fetch complete team roster credentials when participantIds filter only selected one failed member
+    let fullTeamCreds = teamCreds;
+    if (options.participantIds && options.participantIds.length > 0) {
+      const { data: fullRows } = await supabase
         .from('ctf_credentials')
-        .update({
-          email_delivery_status: 'email_sent',
-          email_attempts: nextAttempt,
-          resend_message_id: result.messageId ?? null,
-          last_email_error: null,
-          email_sent_at: new Date().toISOString(),
-        })
-        .eq('id', row.id);
-      sentCount += 1;
-    } else {
+        .select(
+          `
+          id,
+          participant_id,
+          team_id,
+          platform_username,
+          encrypted_password,
+          encryption_key_version,
+          credential_status,
+          email_delivery_status,
+          email_attempts,
+          participants!inner ( full_name, is_leader, participant_order ),
+          teams!inner ( id, team_name, team_category, registration_reference, leader_name, leader_email, registration_status, payment_status )
+        `
+        )
+        .eq('team_id', teamId)
+        .eq('credential_status', 'credentials_generated');
+      if (fullRows && fullRows.length > 0) {
+        fullTeamCreds = fullRows as typeof teamCreds;
+      }
+    }
+
+    const sortedCreds = [...fullTeamCreds].sort((a, b) => {
+      const pa = Array.isArray(a.participants) ? a.participants[0] : a.participants;
+      const pb = Array.isArray(b.participants) ? b.participants[0] : b.participants;
+      return Number(pa?.participant_order ?? 1) - Number(pb?.participant_order ?? 1);
+    });
+
+    const nextAttempt =
+      sortedCreds.reduce((max, r) => Math.max(max, Number(r.email_attempts ?? 0)), 0) + 1;
+
+    try {
+      const members: TeamCredentialMemberRow[] = sortedCreds.map((row) => {
+        const p = Array.isArray(row.participants) ? row.participants[0] : row.participants;
+        return {
+          fullName: (p?.full_name as string) ?? 'Participant',
+          ctfUsername: row.platform_username as string,
+          password: decryptPassword(
+            row.encrypted_password as string,
+            env.encryptionKeys,
+            row.encryption_key_version as string
+          ),
+          isLeader: Boolean(p?.is_leader),
+        };
+      });
+
+      const content = buildTeamCredentialsEmail({
+        registrationReference: team.registration_reference as string,
+        teamName: team.team_name as string,
+        teamCategory: team.team_category as 'internal' | 'external',
+        leaderName: (team.leader_name as string) || 'Team Captain',
+        ctfPlatformUrl: (contactCfg?.ctf_platform_url as string | null) ?? undefined,
+        members,
+        contactEmail: (contactCfg?.contact_email as string | null) ?? undefined,
+        contactPhone: (contactCfg?.contact_phone as string | null) ?? undefined,
+      });
+
+      const idempotencyKey = `cyra-team-cred-${teamId}-attempt-${nextAttempt}`;
+      const result = await sendResendEmail({
+        to: team.leader_email as string,
+        content,
+        idempotencyKey,
+      });
+
+      if (result.success) {
+        const now = new Date().toISOString();
+        await Promise.all([
+          supabase
+            .from('ctf_credentials')
+            .update({
+              email_delivery_status: 'email_sent',
+              email_attempts: nextAttempt,
+              resend_message_id: result.messageId ?? null,
+              last_email_error: null,
+              email_sent_at: now,
+            })
+            .eq('team_id', teamId),
+          supabase.from('email_queue').upsert(
+            {
+              team_id: teamId,
+              email_type: 'ctf_credentials',
+              recipient_email: team.leader_email as string,
+              idempotency_key: `cyra-team-cred-${teamId}`,
+              status: 'sent',
+              attempts: nextAttempt,
+              resend_message_id: result.messageId ?? null,
+              last_email_error: null,
+              sent_at: now,
+            },
+            { onConflict: 'idempotency_key' }
+          ),
+        ]);
+        sentCount += 1;
+      } else {
+        const safeError = String(result.error || 'Email delivery failed').slice(0, 500);
+        await Promise.all([
+          supabase
+            .from('ctf_credentials')
+            .update({
+              email_delivery_status: 'email_failed',
+              email_attempts: nextAttempt,
+              last_email_error: safeError,
+            })
+            .eq('team_id', teamId),
+          supabase.from('email_queue').upsert(
+            {
+              team_id: teamId,
+              email_type: 'ctf_credentials',
+              recipient_email: team.leader_email as string,
+              idempotency_key: `cyra-team-cred-${teamId}`,
+              status: 'failed',
+              attempts: nextAttempt,
+              last_email_error: safeError,
+            },
+            { onConflict: 'idempotency_key' }
+          ),
+        ]);
+        failedCount += 1;
+      }
+    } catch (err) {
+      const safeError =
+        err instanceof Error ? err.message.slice(0, 500) : 'Unexpected email dispatch error';
       await supabase
         .from('ctf_credentials')
         .update({
           email_delivery_status: 'email_failed',
           email_attempts: nextAttempt,
-          last_email_error: result.error ?? 'Unknown Resend delivery error',
+          last_email_error: safeError,
         })
-        .eq('id', row.id);
+        .eq('team_id', teamId);
       failedCount += 1;
     }
   }
@@ -252,6 +369,7 @@ export async function sendCredentialEmails(options: SendEmailsOptions): Promise<
       targetId: options.teamId ?? null,
       details: {
         mode: options.mode ?? 'all_unsent',
+        delivery_scope: 'team_leader_only',
         sent_count: sentCount,
         failed_count: failedCount,
         skipped_already_sent: skippedAlreadySentCount,
@@ -294,8 +412,19 @@ export async function updatePlatformProvisioningStatus(params: {
   return { updatedCount: data?.length ?? 0 };
 }
 
-export async function listCredentialStatusesSafe(category?: 'internal' | 'external') {
+export async function listCredentialStatusesSafe(params?: {
+  category?: 'internal' | 'external';
+  search?: string;
+  emailStatus?: 'pending' | 'email_sent' | 'email_failed';
+  provisioningStatus?: 'platform_account_pending' | 'platform_account_provisioned';
+  page?: number;
+  pageSize?: number;
+}) {
   const supabase = getSupabaseAdmin();
+  const page = Math.max(1, params?.page ?? 1);
+  const pageSize = Math.min(100, Math.max(1, params?.pageSize ?? 50));
+  const from = (page - 1) * pageSize;
+  const to = from + pageSize - 1;
 
   let query = supabase
     .from('ctf_credentials')
@@ -316,17 +445,38 @@ export async function listCredentialStatusesSafe(category?: 'internal' | 'extern
       provisioned_at,
       participants!inner ( full_name, email, college_name, is_leader ),
       teams!inner ( registration_reference, team_name, team_category, registration_status )
-    `
+    `,
+      { count: 'exact' }
     )
-    .order('generated_at', { ascending: false });
+    .order('generated_at', { ascending: false })
+    .range(from, to);
 
-  if (category) {
-    query = query.eq('teams.team_category', category);
+  if (params?.category) {
+    query = query.eq('teams.team_category', params.category);
+  }
+  if (params?.emailStatus) {
+    query = query.eq('email_delivery_status', params.emailStatus);
+  }
+  if (params?.provisioningStatus) {
+    query = query.eq('platform_provisioning_status', params.provisioningStatus);
+  }
+  if (params?.search?.trim()) {
+    const safe = params.search.trim().replace(/[%_,()]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (safe) {
+      query = query.ilike('platform_username', `%${safe}%`);
+    }
   }
 
-  const { data, error } = await query;
+  const { data, error, count } = await query;
   if (error) throw new Error(`Failed to list credential statuses: ${error.message}`);
-  return data ?? [];
+  const total = count ?? (data?.length ?? 0);
+  return {
+    items: data ?? [],
+    total,
+    page,
+    pageSize,
+    totalPages: Math.max(1, Math.ceil(total / pageSize)),
+  };
 }
 
 export async function exportCredentialsCsv(params: {

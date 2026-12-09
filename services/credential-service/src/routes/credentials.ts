@@ -19,12 +19,21 @@ const scopeSchema = z.object({
 
 credentialsRouter.get('/statuses', requireAdmin(['super_admin', 'admin', 'reviewer']), async (req, res, next) => {
   try {
-    const category =
-      req.query.category === 'internal' || req.query.category === 'external'
-        ? req.query.category
-        : undefined;
-    const records = await listCredentialStatusesSafe(category);
-    res.json({ credentials: records });
+    const query = z
+      .object({
+        category: z.enum(['internal', 'external']).optional(),
+        search: z.string().trim().max(120).optional(),
+        emailStatus: z.enum(['pending', 'email_sent', 'email_failed']).optional(),
+        provisioningStatus: z
+          .enum(['platform_account_pending', 'platform_account_provisioned'])
+          .optional(),
+        page: z.coerce.number().int().min(1).max(500).default(1),
+        pageSize: z.coerce.number().int().min(1).max(100).default(25),
+      })
+      .parse(req.query);
+
+    const result = await listCredentialStatusesSafe(query);
+    res.json({ credentials: result.items, ...result });
   } catch (err) {
     next(err);
   }

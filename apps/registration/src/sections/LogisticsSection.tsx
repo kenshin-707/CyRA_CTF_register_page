@@ -1,11 +1,10 @@
 import { Link } from 'react-router-dom';
-import { BedDouble, Utensils, ArrowRight, Mail, Phone } from 'lucide-react';
-import { ORGANIZER_CONTACT_EMAIL, ORGANIZER_CONTACT_PHONE } from '../lib/constants';
+import { ArrowRight, BedDouble, MessageSquare, Utensils } from 'lucide-react';
+import { useNavigationHelpers } from '../lib/navigation';
 import type { EventConfig } from '../lib/types';
 
-export function LogisticsSection({ config }: { config?: EventConfig }) {
-  const contactEmail = config?.contact_email?.trim() || ORGANIZER_CONTACT_EMAIL;
-  const contactPhone = config?.contact_phone?.trim() || ORGANIZER_CONTACT_PHONE;
+export function LogisticsSection({ config: _config }: { config?: EventConfig }) {
+  const { handleRegisterClick } = useNavigationHelpers();
 
   return (
     <section
@@ -61,22 +60,14 @@ export function LogisticsSection({ config }: { config?: EventConfig }) {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3 text-sm font-semibold">
-            <a
-              href={`mailto:${contactEmail}`}
-              className="inline-flex items-center gap-2 rounded-xl border border-indigo-brand/25 bg-white/80 px-4 py-2.5 text-deep-violet transition hover:border-raspberry hover:text-raspberry dark:border-dark-primary/30 dark:bg-dark-bg/80 dark:text-dark-text dark:hover:border-raspberry-bright dark:hover:text-raspberry-rose"
+            <Link
+              to="/contact"
+              className="inline-flex items-center gap-2 rounded-xl border border-indigo-brand/30 bg-white/85 px-5 py-2.5 font-orbitron text-xs font-bold uppercase tracking-wider text-deep-violet transition hover:border-raspberry hover:bg-raspberry/10 hover:text-raspberry focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 dark:border-dark-primary/40 dark:bg-dark-bg/85 dark:text-dark-text dark:hover:border-raspberry-bright dark:hover:text-raspberry-rose"
             >
-              <Mail className="h-4 w-4 text-raspberry dark:text-raspberry-rose" />
-              {contactEmail}
-            </a>
-            {contactPhone && (
-              <a
-                href={`tel:${contactPhone.replace(/\s+/g, '')}`}
-                className="inline-flex items-center gap-2 rounded-xl border border-indigo-brand/25 bg-white/80 px-4 py-2.5 text-deep-violet transition hover:border-raspberry hover:text-raspberry dark:border-dark-primary/30 dark:bg-dark-bg/80 dark:text-dark-text dark:hover:border-raspberry-bright dark:hover:text-raspberry-rose"
-              >
-                <Phone className="h-4 w-4 text-raspberry dark:text-raspberry-rose" />
-                {contactPhone}
-              </a>
-            )}
+              <MessageSquare className="h-4 w-4 text-raspberry dark:text-raspberry-rose" />
+              Contact Organizers
+              <ArrowRight className="h-4 w-4" />
+            </Link>
           </div>
         </div>
 
@@ -92,6 +83,7 @@ export function LogisticsSection({ config }: { config?: EventConfig }) {
           </div>
           <Link
             to="/register"
+            onClick={handleRegisterClick}
             className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-white px-6 py-3.5 font-orbitron text-sm font-bold uppercase tracking-wider text-deep-violet transition hover:bg-sakura-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 dark:bg-raspberry-bright dark:text-white dark:hover:bg-sakura-pink dark:hover:text-dark-bg"
           >
             Start Registration

@@ -16,10 +16,10 @@ describe('email queue and Apps Script bridge configuration', () => {
     CREDENTIAL_ENCRYPTION_KEY_VERSION: 'v1',
   };
 
-  it('defaults EMAIL_DAILY_LIMIT to 90 and Apps Script max file bytes to 3.5 MB', () => {
+  it('defaults EMAIL_DAILY_LIMIT to 90 and Apps Script max file bytes to 2 MB', () => {
     const parsed = loadEnv(baseEnv);
     expect(parsed.emailDailyLimit).toBe(90);
-    expect(parsed.appsScriptMaxFileBytes).toBe(3670016);
+    expect(parsed.appsScriptMaxFileBytes).toBe(2097152);
     expect(parsed.appsScriptTimeoutMs).toBe(35000);
   });
 

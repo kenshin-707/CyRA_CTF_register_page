@@ -2,6 +2,13 @@ import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import {
+  HOST_COLLEGE_NAME,
+  isHostCollegeName,
+  isValidTransactionId12,
+  MAX_IMAGE_UPLOAD_BYTES,
+  normalizeIndianPhoneToE164,
+} from '../lib/registrationValidation.js';
+import {
   checkRegistrationAvailability,
   finalizeTeamRegistration,
   getPublicRegistrationStats,
@@ -24,7 +31,7 @@ publicRouter.get('/stats', async (_req, res, next) => {
 const uploadMiddleware = multer({
   storage: multer.memoryStorage(),
   limits: {
-    fileSize: 5 * 1024 * 1024, // 5 MB ceiling; tighter Apps Script limit checked in validateUploadedFileBuffer
+    fileSize: MAX_IMAGE_UPLOAD_BYTES, // 2 MB strict upload limit
     files: 1,
   },
 });
@@ -58,8 +65,21 @@ publicRouter.post('/registrations/init', async (req, res, next) => {
         .max(32)
         .regex(/^[a-zA-Z0-9_-]+$/),
       college_name: z.string().trim().min(3),
-      phone_number: z.string().trim().min(10).max(20),
-      email: z.string().trim().email(),
+      phone_number: z
+        .string()
+        .trim()
+        .refine(
+          (val) => {
+            try {
+              normalizeIndianPhoneToE164(val);
+              return true;
+            } catch {
+              return false;
+            }
+          },
+          { message: 'Phone number must be exactly 10 digits with +91 country code' }
+        ),
+      email: z.string().trim().email('Invalid email format'),
       is_leader: z.boolean(),
     });
 
@@ -69,21 +89,49 @@ publicRouter.post('/registrations/init', async (req, res, next) => {
         teamName: z.string().trim().min(2),
         teamCategory: z.enum(['internal', 'external']),
         collegeName: z.string().trim().min(3),
-        transactionId: z.string().trim().min(5),
+        transactionId: z
+          .string()
+          .trim()
+          .refine((val) => isValidTransactionId12(val), {
+            message: 'Transaction ID must be exactly 12 numeric digits',
+          }),
+        acceptedTermsAndPrivacy: z.literal(true, {
+          errorMap: () => ({
+            message: 'You must accept the Terms & Conditions and Privacy Policy before submitting',
+          }),
+        }),
         participants: z.array(participantSchema).min(1).max(4),
       })
       .parse(req.body);
 
+    if (
+      body.teamCategory === 'external' &&
+      (isHostCollegeName(body.collegeName) ||
+        body.participants.some((p) => isHostCollegeName(p.college_name)))
+    ) {
+      res.status(400).json({
+        error: `External teams cannot register using "${HOST_COLLEGE_NAME}" as their college name.`,
+      });
+      return;
+    }
+
     const result = await initTeamRegistration(body);
     res.status(result.resumed ? 200 : 201).json(result);
   } catch (err) {
+    if (err instanceof z.ZodError) {
+      res.status(400).json({
+        error: err.issues[0]?.message || 'Validation failed',
+        issues: err.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
+      });
+      return;
+    }
     if (
       err instanceof Error &&
-      /(already registered|already been submitted|closed|between|leader|duplicate|missing|capacity)/i.test(
+      /(already registered|already been submitted|closed|deadline|capacity|between|leader|duplicate|missing|external teams|10 numeric digits|12 numeric digits|terms|privacy)/i.test(
         err.message
       )
     ) {
-      res.status(400).json({ error: err.message });
+      res.status(/Registration Closed/i.test(err.message) ? 403 : 400).json({ error: err.message });
       return;
     }
     next(err);
@@ -123,11 +171,11 @@ publicRouter.post(
     } catch (err) {
       if (
         err instanceof Error &&
-        /(unsupported|binary signature|exceeds|file must be|disallowed|required|not found|empty|limit)/i.test(
+        /(unsupported|binary signature|exceeds|file must be|disallowed|required|not found|empty|limit|Registration Closed|closed)/i.test(
           err.message
         )
       ) {
-        res.status(400).json({ error: err.message });
+        res.status(/Registration Closed/i.test(err.message) ? 403 : 400).json({ error: err.message });
         return;
       }
       next(err);
@@ -143,9 +191,9 @@ publicRouter.post('/registrations/:teamId/complete', async (req, res, next) => {
   } catch (err) {
     if (
       err instanceof Error &&
-      /(incomplete|missing uploaded|not found)/i.test(err.message)
+      /(incomplete|missing uploaded|not found|Registration Closed|closed|rejected)/i.test(err.message)
     ) {
-      res.status(400).json({ error: err.message });
+      res.status(/Registration Closed/i.test(err.message) ? 403 : 400).json({ error: err.message });
       return;
     }
     next(err);

@@ -4,6 +4,7 @@ import { requireAdmin, requireAdminOrQueueSecret } from '../security/auth.js';
 import {
   enqueueAcknowledgementEmail,
   getEmailQueueSummary,
+  listEmailQueueAuditRecords,
   processEmailQueue,
   requeueFailedEmails,
 } from '../services/emailQueueService.js';
@@ -65,6 +66,25 @@ emailsRouter.get('/queue-stats', requireAdmin(['super_admin', 'admin', 'reviewer
 emailsRouter.post('/requeue-failed', requireAdmin(['super_admin', 'admin']), async (_req, res, next) => {
   try {
     const result = await requeueFailedEmails();
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+emailsRouter.get('/audit', requireAdmin(['super_admin', 'admin', 'reviewer']), async (req, res, next) => {
+  try {
+    const query = z
+      .object({
+        page: z.coerce.number().int().min(1).max(500).default(1),
+        pageSize: z.coerce.number().int().min(1).max(100).default(25),
+        status: z.enum(['all', 'queued', 'processing', 'sent', 'failed']).default('all'),
+        emailType: z.enum(['all', 'registration_acknowledgement', 'ctf_credentials']).default('all'),
+      })
+      .parse(req.query);
+
+    const result = await listEmailQueueAuditRecords(query);
+    res.setHeader('Cache-Control', 'no-store');
     res.json(result);
   } catch (err) {
     next(err);

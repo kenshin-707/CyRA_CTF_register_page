@@ -16,13 +16,24 @@ export type EmailDeliveryStatus = 'pending' | 'email_sent' | 'email_failed';
 export type PlatformProvisioningStatus = 'platform_account_pending' | 'platform_account_provisioned';
 export type AdminRole = 'super_admin' | 'admin' | 'reviewer';
 
+export type RegistrationClosureReason =
+  | 'open'
+  | 'manual_closed'
+  | 'deadline_reached'
+  | 'capacity_reached';
+
 export interface PublicRegistrationStats {
-  total_teams: number;
-  total_participants: number;
+  registration_status: RegistrationClosureReason;
+  status_label: string;
+  closure_reason: RegistrationClosureReason;
+  closed_at: string | null;
+  show_counts: boolean;
+  total_teams: number | null;
+  total_participants: number | null;
   max_participants: number;
-  remaining_participants: number;
-  min_remaining_teams: number;
-  max_remaining_teams: number;
+  remaining_participants: number | null;
+  min_remaining_teams: number | null;
+  max_remaining_teams: number | null;
   final_team_grace_active: boolean;
   capacity_reached: boolean;
   registration_open: boolean;
@@ -34,6 +45,9 @@ export interface EventConfig {
   event_name: string;
   event_year: number;
   registration_open: boolean;
+  closure_reason?: RegistrationClosureReason;
+  closed_at?: string | null;
+  outgoing_emails_enabled?: boolean;
   registration_closes_at: string;
   qualifiers_start_at: string;
   qualifiers_end_at: string;
@@ -51,6 +65,16 @@ export interface EventConfig {
   ctf_platform_url: string | null;
   contact_email?: string | null;
   contact_phone?: string | null;
+  discord_invite_url?: string | null;
+  student_coordinator_1_name?: string | null;
+  student_coordinator_1_phone?: string | null;
+  student_coordinator_1_email?: string | null;
+  student_coordinator_2_name?: string | null;
+  student_coordinator_2_phone?: string | null;
+  student_coordinator_2_email?: string | null;
+  staff_coordinator_name?: string | null;
+  staff_coordinator_phone?: string | null;
+  staff_coordinator_email?: string | null;
 }
 
 export interface ParticipantFormInput {
@@ -64,6 +88,13 @@ export interface ParticipantFormInput {
   college_id_path?: string;
 }
 
+export interface RegistrationConfirmationParticipant {
+  full_name: string;
+  ctf_username: string;
+  college_name: string;
+  is_leader: boolean;
+}
+
 export interface RegistrationConfirmation {
   team_id: string;
   registration_reference: string;
@@ -75,6 +106,7 @@ export interface RegistrationConfirmation {
   registration_status: RegistrationStatus;
   leader_email: string;
   leader_name: string;
+  participants?: RegistrationConfirmationParticipant[];
   acknowledgement_sent?: boolean;
   acknowledgement_queued?: boolean;
   credentials_generated?: number;
@@ -254,4 +286,53 @@ export interface EmailQueueSummary {
   processing: number;
   failed: number;
   total_sent: number;
+  outgoing_emails_enabled?: boolean;
+}
+
+export interface AdminDashboardSummary {
+  total_teams: number;
+  active_teams: number;
+  total_participants: number;
+  all_participants: number;
+  internal_teams: number;
+  external_teams: number;
+  pending_payments: number;
+  approved_registrations: number;
+  rejected_registrations: number;
+  failed_uploads: number;
+  verified_revenue_inr: number;
+  credentials_generated: number;
+  emails_sent: number;
+  emails_failed: number;
+  emails_pending: number;
+  platform_provisioned: number;
+}
+
+export interface PaginatedResponse<T> {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+export interface EmailAuditRecord {
+  id: string;
+  team_id: string | null;
+  participant_id: string | null;
+  email_type: 'registration_acknowledgement' | 'ctf_credentials';
+  recipient_email: string;
+  status: 'queued' | 'processing' | 'sent' | 'failed';
+  attempts: number;
+  resend_message_id: string | null;
+  last_error: string | null;
+  scheduled_for: string;
+  sent_at: string | null;
+  created_at: string;
+  teams?: {
+    registration_reference: string;
+    team_name: string;
+    team_category: TeamCategory;
+    leader_name: string;
+  } | null;
 }

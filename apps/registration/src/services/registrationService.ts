@@ -1,12 +1,11 @@
 import { apiUrl, tryGetSupabaseClient } from '../lib/supabase';
+import { MAX_IMAGE_UPLOAD_BYTES } from '../lib/constants';
 import type {
   ParticipantFormInput,
   RegistrationConfirmation,
   TeamCategory,
 } from '../lib/types';
-
-const APPS_SCRIPT_RAW_LIMIT_BYTES = 3670016; // 3.5 MB raw (~4.7 MB base64 JSON)
-const IMAGE_AUTO_OPTIMIZE_THRESHOLD = 2 * 1024 * 1024; // 2 MB
+import { formatIndianPhoneForStorage } from '../registration/validation';
 
 export interface AvailabilityResult {
   team_name_taken: boolean;
@@ -38,17 +37,21 @@ async function checkAvailabilityViaSupabaseRpc(params: {
   return data as AvailabilityResult;
 }
 
-export async function checkRegistrationAvailability(params: {
-  teamName?: string;
-  usernames?: string[];
-  emails?: string[];
-  transactionId?: string;
-}): Promise<AvailabilityResult> {
+export async function checkRegistrationAvailability(
+  params: {
+    teamName?: string;
+    usernames?: string[];
+    emails?: string[];
+    transactionId?: string;
+  },
+  signal?: AbortSignal
+): Promise<AvailabilityResult> {
   try {
     const res = await fetch(apiUrl('/api/public/check-availability'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(params),
+      signal,
     });
 
     const payload = (await res.json().catch(() => ({}))) as AvailabilityResult & {
@@ -104,63 +107,16 @@ function clearSubmissionIdempotencyKey(teamName: string, transactionId: string):
 }
 
 /**
- * Optimizes large camera photos on client canvas so payloads stay safely under
- * Vercel 4.5 MB & Google Apps Script base64 payload ceilings without sacrificing legibility.
+ * Strictly validates that registration uploads fit inside the 2 MB limit before upload.
  */
-async function prepareFileForAppsScriptUpload(file: File): Promise<File> {
-  if (file.type === 'application/pdf') {
-    if (file.size > APPS_SCRIPT_RAW_LIMIT_BYTES) {
-      throw new Error(
-        `PDF "${file.name}" exceeds the 3.5 MB limit required by Google Apps Script storage. Please compress the PDF or upload a clear JPG/PNG screenshot.`
-      );
-    }
-    return file;
+async function validatePreparedUploadFile(file: File): Promise<File> {
+  if (file.size === 0) {
+    throw new Error(`Selected file "${file.name}" is empty.`);
   }
-
-  if (file.size <= IMAGE_AUTO_OPTIMIZE_THRESHOLD || typeof document === 'undefined') {
-    return file;
+  if (file.size > MAX_IMAGE_UPLOAD_BYTES) {
+    throw new Error(`File "${file.name}" exceeds the 2 MB maximum upload size limit.`);
   }
-
-  try {
-    const imgUrl = URL.createObjectURL(file);
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error('Unable to read image for optimization'));
-      el.src = imgUrl;
-    });
-    URL.revokeObjectURL(imgUrl);
-
-    const maxDim = 1800;
-    const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(img.width * scale));
-    canvas.height = Math.max(1, Math.round(img.height * scale));
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return file;
-
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-
-    const outMime = file.type === 'image/png' ? 'image/jpeg' : file.type;
-    const outExt = outMime === 'image/webp' ? 'webp' : 'jpg';
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, outMime, 0.85)
-    );
-    if (!blob || blob.size >= file.size) {
-      if (file.size > APPS_SCRIPT_RAW_LIMIT_BYTES) {
-        throw new Error(`Image "${file.name}" exceeds 3.5 MB Apps Script limit.`);
-      }
-      return file;
-    }
-
-    const base = file.name.replace(/\.[^.]+$/, '');
-    return new File([blob], `${base}.${outExt}`, { type: outMime });
-  } catch {
-    if (file.size > APPS_SCRIPT_RAW_LIMIT_BYTES) {
-      throw new Error(`File "${file.name}" exceeds 3.5 MB Apps Script upload limit.`);
-    }
-    return file;
-  }
+  return file;
 }
 
 async function uploadSingleDocument(params: {
@@ -170,7 +126,7 @@ async function uploadSingleDocument(params: {
   idempotencyKey: string;
   file: File;
 }): Promise<void> {
-  const prepared = await prepareFileForAppsScriptUpload(params.file);
+  const prepared = await validatePreparedUploadFile(params.file);
   const formData = new FormData();
   formData.append('documentType', params.documentType);
   if (params.participantId) {
@@ -186,7 +142,7 @@ async function uploadSingleDocument(params: {
 
   const data = (await res.json().catch(() => ({}))) as { error?: string };
   if (!res.ok) {
-    throw new Error(data.error || `Document upload failed (${res.status})`);
+    throw new Error(data.error || `Document transfer failed (${res.status}). Please retry.`);
   }
 }
 
@@ -197,7 +153,8 @@ export async function submitTeamRegistration(params: {
   participants: ParticipantFormInput[];
   transactionId: string;
   paymentScreenshot: File;
-  onProgress?: (statusText: string) => void;
+  acceptedTermsAndPrivacy: boolean;
+  onProgress?: (stageIndex: number, statusText: string) => void;
 }): Promise<RegistrationConfirmation> {
   const idempotencyKey = getOrCreateSubmissionIdempotencyKey(
     params.teamName,
@@ -205,13 +162,16 @@ export async function submitTeamRegistration(params: {
   );
 
   for (let i = 0; i < params.participants.length; i++) {
-    if (!params.participants[i].college_id_file) {
+    const file = params.participants[i].college_id_file;
+    if (!file) {
       throw new Error(`Missing college ID image for participant ${i + 1}`);
     }
+    await validatePreparedUploadFile(file);
   }
+  await validatePreparedUploadFile(params.paymentScreenshot);
 
-  // Step 1: Validate metadata/fee on backend, create or resume registration record & Apps Script folders
-  params.onProgress?.('Validating team & initializing Google Drive folders...');
+  // Stage 0 -> 1: Prepare & secure team and participant records
+  params.onProgress?.(0, 'Preparing your team for deployment...');
   const initRes = await fetch(apiUrl('/api/public/registrations/init'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -221,11 +181,12 @@ export async function submitTeamRegistration(params: {
       teamCategory: params.teamCategory,
       collegeName: params.collegeName.trim(),
       transactionId: params.transactionId.trim(),
+      acceptedTermsAndPrivacy: params.acceptedTermsAndPrivacy,
       participants: params.participants.map((p, idx) => ({
         full_name: p.full_name.trim(),
         ctf_username: p.ctf_username.trim(),
         college_name: p.college_name.trim(),
-        phone_number: p.phone_number.trim(),
+        phone_number: formatIndianPhoneForStorage(p.phone_number),
         email: p.email.trim(),
         is_leader: idx === 0,
       })),
@@ -240,30 +201,30 @@ export async function submitTeamRegistration(params: {
   };
 
   if (!initRes.ok || !initData.teamId || !initData.participants) {
-    throw new Error(initData.error || `Failed to initialize registration (${initRes.status})`);
+    throw new Error(initData.error || 'Unable to register your team right now. Please try again.');
   }
+
+  params.onProgress?.(1, 'Securing your participant details...');
 
   const teamId = initData.teamId;
   const alreadyUploaded = initData.uploadedDocuments ?? [];
 
-  // Step 2: Upload each participant's College ID (skipping any already uploaded on retry)
+  // Stage 2: Transfer uploaded documents securely without exposing storage details
   for (let i = 0; i < params.participants.length; i++) {
     const p = params.participants[i];
     const participantRecord = initData.participants.find((rec) => rec.participant_order === i + 1);
     if (!participantRecord) {
-      throw new Error(`Participant slot ${i + 1} mismatch from backend`);
+      throw new Error('Participant record verification mismatch. Please try again.');
     }
 
-    const existsOnDrive = alreadyUploaded.some(
+    const exists = alreadyUploaded.some(
       (d) => d.document_type === 'college_id' && d.participant_id === participantRecord.id
     );
-    if (existsOnDrive) {
+    if (exists) {
       continue;
     }
 
-    params.onProgress?.(
-      `Uploading college ID ${i + 1} of ${params.participants.length} to private Drive...`
-    );
+    params.onProgress?.(2, 'Transferring your documents to the battlefield...');
 
     await uploadSingleDocument({
       teamId,
@@ -274,10 +235,9 @@ export async function submitTeamRegistration(params: {
     });
   }
 
-  // Step 3: Upload payment proof if not already uploaded on earlier retry
   const hasPaymentProof = alreadyUploaded.some((d) => d.document_type === 'payment_proof');
   if (!hasPaymentProof) {
-    params.onProgress?.('Uploading payment screenshot to private Drive...');
+    params.onProgress?.(2, 'Transferring your documents to the battlefield...');
     await uploadSingleDocument({
       teamId,
       documentType: 'payment_proof',
@@ -286,8 +246,8 @@ export async function submitTeamRegistration(params: {
     });
   }
 
-  // Step 4: Verify completeness on backend, confirm registration, generate & email CTF credentials
-  params.onProgress?.('Confirming registration & sending CTF credentials...');
+  // Stage 3 -> 4: Verify completeness & finalize confirmation
+  params.onProgress?.(3, 'Verifying your registration...');
   const completeRes = await fetch(apiUrl(`/api/public/registrations/${teamId}/complete`), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -297,9 +257,10 @@ export async function submitTeamRegistration(params: {
     error?: string;
   };
   if (!completeRes.ok) {
-    throw new Error(confirmation.error || `Failed to finalize registration (${completeRes.status})`);
+    throw new Error(confirmation.error || 'Unable to finalize your entry. Please try again.');
   }
 
+  params.onProgress?.(4, 'Finalizing your entry...');
   clearSubmissionIdempotencyKey(params.teamName, params.transactionId);
   return confirmation;
 }

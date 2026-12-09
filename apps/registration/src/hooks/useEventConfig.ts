@@ -28,7 +28,12 @@ export function useEventConfig() {
           if (dbErr) {
             setError(dbErr.message);
           } else if (data) {
-            setConfig(data as EventConfig);
+            const row = data as Partial<EventConfig>;
+            setConfig({
+              ...DEFAULT_EVENT_CONFIG,
+              ...row,
+              award_venue: row.award_venue?.trim() || DEFAULT_EVENT_CONFIG.award_venue,
+            });
           }
           setLoading(false);
         }

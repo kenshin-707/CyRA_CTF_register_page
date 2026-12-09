@@ -46,7 +46,7 @@ export function TimelineSection({ config }: { config: EventConfig }) {
   return (
     <section
       id="timeline"
-      className="relative z-20 border-y border-indigo-brand/15 bg-pale-sky/30 py-20 dark:border-dark-primary/20 dark:bg-dark-secondary/45"
+      className="relative z-20 scroll-mt-20 border-y border-indigo-brand/15 bg-pale-sky/30 py-20 dark:border-dark-primary/20 dark:bg-dark-secondary/45"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col justify-between gap-8 lg:flex-row lg:items-end">
@@ -107,7 +107,11 @@ export function TimelineSection({ config }: { config: EventConfig }) {
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-raspberry/25 bg-raspberry/10 px-3 py-1 font-mono text-xs font-semibold text-raspberry dark:border-raspberry-bright/35 dark:bg-raspberry/20 dark:text-raspberry-rose">
                       <span>0{index + 1}</span>
                       <span>·</span>
-                      <span>{ev.badge}</span>
+                      <span>
+                        {ev.title === 'Award ceremony'
+                          ? `Venue: ${config.award_venue}`
+                          : ev.badge}
+                      </span>
                     </span>
                     <div className="flex items-center gap-2 font-orbitron text-xs font-bold text-deep-violet dark:text-dark-lavender">
                       <Calendar className="h-4 w-4 text-raspberry dark:text-raspberry-rose" />

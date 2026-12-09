@@ -228,10 +228,12 @@ export async function healthCheckAppsScript() {
 export async function createTeamFolderViaAppsScript(params: {
   teamId: string;
   registrationReference: string;
+  teamName?: string;
 }) {
   return invokeAppsScript<AppsScriptTeamFoldersResponse>('createTeamFolder', {
     teamId: params.teamId,
     registrationReference: params.registrationReference,
+    ...(params.teamName ? { teamName: params.teamName } : {}),
   });
 }
 
@@ -252,7 +254,10 @@ export async function createParticipantFolderViaAppsScript(params: {
 export async function uploadParticipantIdViaAppsScript(params: {
   teamId: string;
   registrationReference: string;
+  teamName?: string;
+  driveFolderId?: string | null;
   participantId: string;
+  participantName?: string;
   participantOrder: number;
   mimeType: string;
   originalFileName: string;
@@ -262,7 +267,10 @@ export async function uploadParticipantIdViaAppsScript(params: {
   const result = await invokeAppsScript<AppsScriptDocumentMetadata>('uploadParticipantID', {
     teamId: params.teamId,
     registrationReference: params.registrationReference,
+    ...(params.teamName ? { teamName: params.teamName } : {}),
+    ...(params.driveFolderId ? { driveFolderId: params.driveFolderId } : {}),
     participantId: params.participantId,
+    ...(params.participantName ? { participantName: params.participantName } : {}),
     participantOrder: params.participantOrder,
     documentType: 'college_id',
     mimeType: params.mimeType,
@@ -280,6 +288,8 @@ export async function uploadParticipantIdViaAppsScript(params: {
 export async function uploadPaymentProofViaAppsScript(params: {
   teamId: string;
   registrationReference: string;
+  teamName?: string;
+  driveFolderId?: string | null;
   mimeType: string;
   originalFileName: string;
   buffer: Buffer;
@@ -288,6 +298,8 @@ export async function uploadPaymentProofViaAppsScript(params: {
   const result = await invokeAppsScript<AppsScriptDocumentMetadata>('uploadPaymentProof', {
     teamId: params.teamId,
     registrationReference: params.registrationReference,
+    ...(params.teamName ? { teamName: params.teamName } : {}),
+    ...(params.driveFolderId ? { driveFolderId: params.driveFolderId } : {}),
     documentType: 'payment_proof',
     mimeType: params.mimeType,
     originalFileName: params.originalFileName,
@@ -304,6 +316,8 @@ export async function uploadPaymentProofViaAppsScript(params: {
 export async function uploadAdditionalDocumentViaAppsScript(params: {
   teamId: string;
   registrationReference: string;
+  teamName?: string;
+  driveFolderId?: string | null;
   mimeType: string;
   originalFileName: string;
   buffer: Buffer;
@@ -312,6 +326,8 @@ export async function uploadAdditionalDocumentViaAppsScript(params: {
   const result = await invokeAppsScript<AppsScriptDocumentMetadata>('uploadAdditionalDocument', {
     teamId: params.teamId,
     registrationReference: params.registrationReference,
+    ...(params.teamName ? { teamName: params.teamName } : {}),
+    ...(params.driveFolderId ? { driveFolderId: params.driveFolderId } : {}),
     documentType: 'additional_document',
     mimeType: params.mimeType,
     originalFileName: params.originalFileName,
@@ -347,7 +363,10 @@ export async function replaceDocumentViaAppsScript(params: {
   existingFileId: string;
   teamId: string;
   registrationReference: string;
+  teamName?: string;
+  driveFolderId?: string | null;
   participantId?: string;
+  participantName?: string;
   participantOrder?: number;
   documentType: 'college_id' | 'payment_proof' | 'additional_document';
   mimeType: string;
@@ -360,7 +379,10 @@ export async function replaceDocumentViaAppsScript(params: {
     existingFileId: params.existingFileId,
     teamId: params.teamId,
     registrationReference: params.registrationReference,
+    ...(params.teamName ? { teamName: params.teamName } : {}),
+    ...(params.driveFolderId ? { driveFolderId: params.driveFolderId } : {}),
     ...(params.participantId ? { participantId: params.participantId } : {}),
+    ...(params.participantName ? { participantName: params.participantName } : {}),
     ...(params.participantOrder ? { participantOrder: params.participantOrder } : {}),
     documentType: params.documentType,
     mimeType: params.mimeType,
@@ -387,6 +409,8 @@ export async function deleteDocumentsViaAppsScript(params: {
   fileIds: string[];
   teamId?: string;
   registrationReference?: string;
+  teamName?: string;
+  driveFolderId?: string | null;
   trashTeamFolders?: boolean;
   participantId?: string;
   participantOrder?: number;
@@ -395,6 +419,8 @@ export async function deleteDocumentsViaAppsScript(params: {
     fileIds: params.fileIds.filter(Boolean),
     ...(params.teamId ? { teamId: params.teamId } : {}),
     ...(params.registrationReference ? { registrationReference: params.registrationReference } : {}),
+    ...(params.teamName ? { teamName: params.teamName } : {}),
+    ...(params.driveFolderId ? { driveFolderId: params.driveFolderId } : {}),
     ...(params.trashTeamFolders ? { trashTeamFolders: true } : {}),
     ...(params.participantId ? { participantId: params.participantId } : {}),
     ...(params.participantOrder ? { participantOrder: params.participantOrder } : {}),

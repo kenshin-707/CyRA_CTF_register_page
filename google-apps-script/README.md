@@ -8,17 +8,11 @@ This directory contains the standalone **Google Apps Script Web App** that bridg
 
 ```text
 CyRA_CTF_2027/
-  Participant_IDs/
-    <REG_REF>_<TEAM_UUID_PREFIX>/
-      PARTICIPANT_P01_<PARTICIPANT_ID_PREFIX>/
-        college_id.jpg
-  Payment_Proofs/
-    <REG_REF>_<TEAM_UUID_PREFIX>/
-      payment_screenshot.png
-  Additional_Documents/
-    <REG_REF>_<TEAM_UUID_PREFIX>/
-  Archived_Documents/
-    <REG_REF>_<TEAM_UUID_PREFIX>/
+  <TEAM_NAME>_<REG_REF>/
+    <player-name>-id.png
+    <player-name>-id.jpg
+    payment-id.png
+  Archived_Documents/   (only populated on admin document replacements)
 ```
 
 All files created by the script are set to `DriveApp.Access.PRIVATE` (`Permission.NONE`). Never share the root `CyRA_CTF_2027` folder publicly.
@@ -44,7 +38,7 @@ All files created by the script are set to `DriveApp.Access.PRIVATE` (`Permissio
 7. In Apps Script **Project Settings → Script Properties**, add:
    - `GOOGLE_DRIVE_ROOT_FOLDER_ID` = `<your Google Drive CyRA_CTF_2027 folder ID>`
    - `APPS_SCRIPT_SHARED_SECRET` = `<the exact 64-hex shared secret generated above>`
-   - *(Optional)* `MAX_FILE_SIZE_BYTES` = `3670016` (default 3.5 MB raw binary)
+   - *(Optional)* `MAX_FILE_SIZE_BYTES` = `2097152` (default 2 MB raw binary)
    - *(Optional)* `REPLAY_WINDOW_SECONDS` = `300`
 8. Click **Deploy → New deployment**:
    - **Select type**: `Web app`
@@ -80,4 +74,4 @@ Important: Saving `.gs` files alone does **not** update the live Web App URL. Wh
 
 - Vercel Serverless Functions impose a **4.5 MB** HTTP request body cap.
 - Apps Script `doPost` JSON payloads include ~33% base64 encoding overhead plus Drive upload execution time limits.
-- Keep individual raw documents at or below **3.5 MB** (`APPS_SCRIPT_MAX_FILE_BYTES=3670016`). The CyRA frontend automatically compresses oversized JPEG/PNG/WebP images before upload so large camera photos succeed reliably.
+- Keep individual raw documents at or below **2 MB** (`APPS_SCRIPT_MAX_FILE_BYTES=2097152`).

@@ -4,7 +4,7 @@
  * All secrets and deployment-specific IDs are loaded strictly from Script Properties:
  *   - APPS_SCRIPT_SHARED_SECRET : High-entropy shared secret matching Vercel env
  *   - GOOGLE_DRIVE_ROOT_FOLDER_ID : Target CyRA_CTF_2027 Google Drive root folder ID
- *   - MAX_FILE_SIZE_BYTES (optional, default 3670016 = 3.5 MB raw binary)
+ *   - MAX_FILE_SIZE_BYTES (optional, default 2097152 = 2 MB raw binary)
  *   - REPLAY_WINDOW_SECONDS (optional, default 300 seconds)
  */
 
@@ -14,7 +14,7 @@ var CYRA_CONFIG_DEFAULTS = {
   PAYMENT_PROOFS_DIR: 'Payment_Proofs',
   ADDITIONAL_DOCS_DIR: 'Additional_Documents',
   ARCHIVED_DOCS_DIR: 'Archived_Documents',
-  MAX_FILE_SIZE_BYTES: 3670016, // 3.5 MB (~4.7 MB base64; fits safely within Vercel 4.5 MB & Apps Script payload caps)
+  MAX_FILE_SIZE_BYTES: 2097152, // 2 MB strict upload limit (~2.7 MB base64)
   REPLAY_WINDOW_SECONDS: 300,
   FUTURE_CLOCK_SKEW_SECONDS: 60,
   REPLAY_CACHE_TTL_SECONDS: 600,

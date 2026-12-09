@@ -2,15 +2,29 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Menu, Moon, Sun, UserPlus, X } from 'lucide-react';
 import type { ThemeMode } from '../hooks/useTheme';
+import { useNavigationHelpers, type HomeSectionId } from '../lib/navigation';
 
 interface NavbarProps {
   theme: ThemeMode;
   onToggleTheme: () => void;
+  activeSection: HomeSectionId;
+  onSectionSelected?: (sectionId: HomeSectionId) => void;
 }
 
-export function Navbar({ theme, onToggleTheme }: NavbarProps) {
+const ACTIVE_LINK_CLASS =
+  'border border-raspberry/30 bg-raspberry/10 font-semibold text-raspberry dark:border-raspberry-bright/40 dark:bg-raspberry/20 dark:text-raspberry-rose';
+const INACTIVE_LINK_CLASS =
+  'text-deep-violet/85 hover:bg-raspberry/10 hover:text-raspberry dark:text-dark-lavender dark:hover:bg-raspberry/15 dark:hover:text-raspberry-rose';
+
+export function Navbar({
+  theme,
+  onToggleTheme,
+  activeSection,
+  onSectionSelected,
+}: NavbarProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
+  const { handleSectionClick, handleRegisterClick } = useNavigationHelpers(onSectionSelected);
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -21,12 +35,35 @@ export function Navbar({ theme, onToggleTheme }: NavbarProps) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [mobileOpen]);
 
-  const sectionLink = (hash: string) => (location.pathname === '/' ? hash : `/${hash}`);
+  const isRegisterRoute = location.pathname === '/register';
+  const isRulesRoute = location.pathname === '/rules';
+  const isContactRoute = location.pathname === '/contact';
+  const isHomeRoute = location.pathname === '/' || location.pathname === '';
+  const isSectionActive = (id: HomeSectionId) => isHomeRoute && activeSection === id;
+
+  const navLinkClass = (active: boolean) =>
+    `rounded-lg px-2.5 lg:px-3.5 py-2 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 ${
+      active ? ACTIVE_LINK_CLASS : INACTIVE_LINK_CLASS
+    }`;
+
+  const mobileLinkClass = (active: boolean) =>
+    `rounded-lg px-3 py-2 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 ${
+      active
+        ? 'border border-raspberry/30 bg-raspberry/10 font-bold text-raspberry dark:border-raspberry-bright/40 dark:bg-raspberry/20 dark:text-raspberry-rose'
+        : 'text-deep-violet hover:bg-raspberry/10 hover:text-raspberry dark:text-dark-lavender'
+    }`;
 
   return (
     <header className="sticky top-0 z-30 border-b border-indigo-brand/15 bg-white/85 backdrop-blur-lg dark:border-dark-primary/20 dark:bg-dark-bg/85">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
-        <Link to="/" className="group flex items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/50">
+        <a
+          href="/#Home"
+          onClick={(e) => {
+            setMobileOpen(false);
+            handleSectionClick(e, 'Home');
+          }}
+          className="group flex items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/50"
+        >
           <img
             src="/cyra_logo.jpeg"
             alt="CyRA Logo"
@@ -40,45 +77,61 @@ export function Navbar({ theme, onToggleTheme }: NavbarProps) {
               JAN 2027
             </div>
           </div>
-        </Link>
+        </a>
 
-        {/* Public Navigation: Home, About, Timeline, Prizes, Register */}
+        {/* Public Navigation: Home, About, Timeline, Prizes, Rules, Contact, Register */}
         <nav className="hidden items-center gap-1 md:flex">
-          <Link
-            to="/"
-            className={`rounded-lg px-3.5 py-2 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 ${
-              location.pathname === '/'
-                ? 'border border-raspberry/30 bg-raspberry/10 font-semibold text-raspberry dark:border-raspberry-bright/40 dark:bg-raspberry/20 dark:text-raspberry-rose'
-                : 'text-deep-violet/85 hover:bg-raspberry/10 hover:text-raspberry dark:text-dark-lavender dark:hover:bg-raspberry/15 dark:hover:text-raspberry-rose'
-            }`}
+          <a
+            href="/#Home"
+            onClick={(e) => handleSectionClick(e, 'Home')}
+            aria-current={isSectionActive('Home') ? 'page' : undefined}
+            className={navLinkClass(isSectionActive('Home'))}
           >
             Home
-          </Link>
+          </a>
           <a
-            href={sectionLink('#about')}
-            className="rounded-lg px-3.5 py-2 text-sm font-medium text-deep-violet/85 transition hover:bg-raspberry/10 hover:text-raspberry focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 dark:text-dark-lavender dark:hover:bg-raspberry/15 dark:hover:text-raspberry-rose"
+            href="/#about"
+            onClick={(e) => handleSectionClick(e, 'about')}
+            aria-current={isSectionActive('about') ? 'location' : undefined}
+            className={navLinkClass(isSectionActive('about'))}
           >
             About
           </a>
           <a
-            href={sectionLink('#timeline')}
-            className="rounded-lg px-3.5 py-2 text-sm font-medium text-deep-violet/85 transition hover:bg-raspberry/10 hover:text-raspberry focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 dark:text-dark-lavender dark:hover:bg-raspberry/15 dark:hover:text-raspberry-rose"
+            href="/#timeline"
+            onClick={(e) => handleSectionClick(e, 'timeline')}
+            aria-current={isSectionActive('timeline') ? 'location' : undefined}
+            className={navLinkClass(isSectionActive('timeline'))}
           >
             Timeline
           </a>
           <a
-            href={sectionLink('#prizes')}
-            className="rounded-lg px-3.5 py-2 text-sm font-medium text-deep-violet/85 transition hover:bg-raspberry/10 hover:text-raspberry focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 dark:text-dark-lavender dark:hover:bg-raspberry/15 dark:hover:text-raspberry-rose"
+            href="/#prizes"
+            onClick={(e) => handleSectionClick(e, 'prizes')}
+            aria-current={isSectionActive('prizes') ? 'location' : undefined}
+            className={navLinkClass(isSectionActive('prizes'))}
           >
             Prizes
           </a>
           <Link
+            to="/rules"
+            aria-current={isRulesRoute ? 'page' : undefined}
+            className={navLinkClass(isRulesRoute)}
+          >
+            Rules
+          </Link>
+          <Link
+            to="/contact"
+            aria-current={isContactRoute ? 'page' : undefined}
+            className={navLinkClass(isContactRoute)}
+          >
+            Contact
+          </Link>
+          <Link
             to="/register"
-            className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 ${
-              location.pathname === '/register'
-                ? 'border border-raspberry/30 bg-raspberry/10 font-semibold text-raspberry dark:border-raspberry-bright/40 dark:bg-raspberry/20 dark:text-raspberry-rose'
-                : 'text-deep-violet/85 hover:bg-raspberry/10 hover:text-raspberry dark:text-dark-lavender dark:hover:bg-raspberry/15 dark:hover:text-raspberry-rose'
-            }`}
+            onClick={handleRegisterClick}
+            aria-current={isRegisterRoute ? 'page' : undefined}
+            className={`flex items-center gap-1.5 ${navLinkClass(isRegisterRoute)}`}
           >
             <UserPlus className="h-4 w-4" />
             Register
@@ -97,6 +150,7 @@ export function Navbar({ theme, onToggleTheme }: NavbarProps) {
 
           <Link
             to="/register"
+            onClick={handleRegisterClick}
             className="hidden rounded-lg bg-indigo-brand px-4 py-2 font-orbitron text-xs font-bold uppercase tracking-wider text-white shadow-sm transition hover:bg-raspberry hover:shadow-raspberry-glow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/50 dark:bg-indigo-brand dark:hover:bg-raspberry-bright sm:inline-flex"
           >
             Register Now
@@ -121,38 +175,74 @@ export function Navbar({ theme, onToggleTheme }: NavbarProps) {
           className="border-t border-indigo-brand/15 bg-white px-4 py-3 dark:border-dark-primary/20 dark:bg-dark-bg md:hidden"
         >
           <div className="flex flex-col gap-1">
-            <Link
-              to="/"
-              onClick={() => setMobileOpen(false)}
-              className="rounded-lg px-3 py-2 text-sm font-medium text-deep-violet hover:bg-raspberry/10 hover:text-raspberry dark:text-dark-lavender"
+            <a
+              href="/#Home"
+              onClick={(e) => {
+                setMobileOpen(false);
+                handleSectionClick(e, 'Home');
+              }}
+              aria-current={isSectionActive('Home') ? 'page' : undefined}
+              className={mobileLinkClass(isSectionActive('Home'))}
             >
               Home
-            </Link>
+            </a>
             <a
-              href={sectionLink('#about')}
-              onClick={() => setMobileOpen(false)}
-              className="rounded-lg px-3 py-2 text-sm font-medium text-deep-violet hover:bg-raspberry/10 hover:text-raspberry dark:text-dark-lavender"
+              href="/#about"
+              onClick={(e) => {
+                setMobileOpen(false);
+                handleSectionClick(e, 'about');
+              }}
+              aria-current={isSectionActive('about') ? 'location' : undefined}
+              className={mobileLinkClass(isSectionActive('about'))}
             >
               About
             </a>
             <a
-              href={sectionLink('#timeline')}
-              onClick={() => setMobileOpen(false)}
-              className="rounded-lg px-3 py-2 text-sm font-medium text-deep-violet hover:bg-raspberry/10 hover:text-raspberry dark:text-dark-lavender"
+              href="/#timeline"
+              onClick={(e) => {
+                setMobileOpen(false);
+                handleSectionClick(e, 'timeline');
+              }}
+              aria-current={isSectionActive('timeline') ? 'location' : undefined}
+              className={mobileLinkClass(isSectionActive('timeline'))}
             >
               Timeline
             </a>
             <a
-              href={sectionLink('#prizes')}
-              onClick={() => setMobileOpen(false)}
-              className="rounded-lg px-3 py-2 text-sm font-medium text-deep-violet hover:bg-raspberry/10 hover:text-raspberry dark:text-dark-lavender"
+              href="/#prizes"
+              onClick={(e) => {
+                setMobileOpen(false);
+                handleSectionClick(e, 'prizes');
+              }}
+              aria-current={isSectionActive('prizes') ? 'location' : undefined}
+              className={mobileLinkClass(isSectionActive('prizes'))}
             >
               Prizes
             </a>
             <Link
-              to="/register"
+              to="/rules"
               onClick={() => setMobileOpen(false)}
-              className="rounded-lg border border-raspberry/30 bg-raspberry/10 px-3 py-2 text-sm font-bold text-raspberry dark:border-raspberry-bright/40 dark:bg-raspberry/20 dark:text-raspberry-rose"
+              aria-current={isRulesRoute ? 'page' : undefined}
+              className={mobileLinkClass(isRulesRoute)}
+            >
+              Rules &amp; FAQ
+            </Link>
+            <Link
+              to="/contact"
+              onClick={() => setMobileOpen(false)}
+              aria-current={isContactRoute ? 'page' : undefined}
+              className={mobileLinkClass(isContactRoute)}
+            >
+              Contact
+            </Link>
+            <Link
+              to="/register"
+              onClick={(e) => {
+                setMobileOpen(false);
+                handleRegisterClick(e);
+              }}
+              aria-current={isRegisterRoute ? 'page' : undefined}
+              className={mobileLinkClass(isRegisterRoute)}
             >
               Register
             </Link>

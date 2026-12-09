@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { getEnv } from '../config/env.js';
 
-export const DEFAULT_MAX_DRIVE_UPLOAD_BYTES = 3670016; // 3.5 MB raw (~4.7 MB base64 JSON)
+export const DEFAULT_MAX_DRIVE_UPLOAD_BYTES = 2 * 1024 * 1024; // 2 MB strict upload limit
 
 export const ALLOWED_DOC_MIME_MAP = {
   college_id: ['image/jpeg', 'image/png', 'image/webp'],
@@ -11,7 +11,7 @@ export const ALLOWED_DOC_MIME_MAP = {
 
 export function getConfiguredMaxUploadBytes(): number {
   try {
-    return getEnv().appsScriptMaxFileBytes;
+    return Math.min(getEnv().appsScriptMaxFileBytes, DEFAULT_MAX_DRIVE_UPLOAD_BYTES);
   } catch {
     return DEFAULT_MAX_DRIVE_UPLOAD_BYTES;
   }
@@ -37,14 +37,17 @@ export function validateUploadedFileBuffer(params: {
     );
   }
 
-  const maxLimit = params.maxBytes ?? getConfiguredMaxUploadBytes();
+  const maxLimit = Math.min(
+    params.maxBytes ?? getConfiguredMaxUploadBytes(),
+    DEFAULT_MAX_DRIVE_UPLOAD_BYTES
+  );
   if (params.buffer.length === 0) {
     throw new Error('Uploaded file is empty');
   }
   if (params.buffer.length > maxLimit) {
     const maxMb = (maxLimit / (1024 * 1024)).toFixed(2);
     throw new Error(
-      `File exceeds the ${maxMb} MB backend/Apps Script payload limit (${params.buffer.length} bytes)`
+      `Uploaded file exceeds the ${maxMb} MB maximum upload size limit (${params.buffer.length} bytes)`
     );
   }
 

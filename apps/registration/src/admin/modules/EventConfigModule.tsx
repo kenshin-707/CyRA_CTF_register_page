@@ -32,6 +32,7 @@ export function EventConfigModule({
     try {
       const updated = await updateEventConfig(config.id, {
         registration_open: config.registration_open,
+        outgoing_emails_enabled: Boolean(config.outgoing_emails_enabled),
         registration_closes_at: config.registration_closes_at,
         award_venue: config.award_venue,
         payment_qr_path: config.payment_qr_path,
@@ -40,6 +41,16 @@ export function EventConfigModule({
         ctf_platform_url: config.ctf_platform_url,
         contact_email: config.contact_email ?? 'contact.cyra.ctf@gmail.com',
         contact_phone: config.contact_phone ?? '',
+        discord_invite_url: config.discord_invite_url ?? '',
+        student_coordinator_1_name: config.student_coordinator_1_name ?? '',
+        student_coordinator_1_phone: config.student_coordinator_1_phone ?? '',
+        student_coordinator_1_email: config.student_coordinator_1_email ?? '',
+        student_coordinator_2_name: config.student_coordinator_2_name ?? '',
+        student_coordinator_2_phone: config.student_coordinator_2_phone ?? '',
+        student_coordinator_2_email: config.student_coordinator_2_email ?? '',
+        staff_coordinator_name: config.staff_coordinator_name ?? '',
+        staff_coordinator_phone: config.staff_coordinator_phone ?? '',
+        staff_coordinator_email: config.staff_coordinator_email ?? '',
       });
       setConfig(updated);
       onNotice('ok', 'Event configuration updated in Supabase.');
@@ -87,6 +98,26 @@ export function EventConfigModule({
               className="h-4 w-4 accent-[#FF9FCA]"
             />
             {config.registration_open ? 'OPEN' : 'CLOSED'}
+          </label>
+        </div>
+
+        <div className="flex items-center justify-between rounded-xl border border-[#8B75FF]/20 bg-[#090814]/60 p-4">
+          <div>
+            <div className="text-sm font-semibold text-white">Outgoing Emails (Production Mode)</div>
+            <div className="text-xs text-[#BCAEFF]">
+              Keep paused while testing; enable for production so Stage 1 &amp; Stage 2 team-leader emails dispatch automatically.
+            </div>
+          </div>
+          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold">
+            <input
+              type="checkbox"
+              checked={Boolean(config.outgoing_emails_enabled)}
+              onChange={(e) =>
+                setConfig({ ...config, outgoing_emails_enabled: e.target.checked })
+              }
+              className="h-4 w-4 accent-[#FF9FCA]"
+            />
+            {config.outgoing_emails_enabled ? 'ENABLED (LIVE)' : 'PAUSED (TESTING)'}
           </label>
         </div>
 
@@ -167,6 +198,19 @@ export function EventConfigModule({
 
           <div className="sm:col-span-2">
             <label className="block text-xs font-semibold uppercase text-[#BCAEFF]">
+              Official Discord Invite URL
+            </label>
+            <input
+              type="url"
+              value={config.discord_invite_url ?? ''}
+              onChange={(e) => setConfig({ ...config, discord_invite_url: e.target.value })}
+              placeholder="https://discord.gg/your-invite-code"
+              className="admin-input mt-1.5 font-mono"
+            />
+          </div>
+
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-semibold uppercase text-[#BCAEFF]">
               CTF Platform URL (optional)
             </label>
             <input
@@ -176,6 +220,77 @@ export function EventConfigModule({
               placeholder="https://ctf.cyracommunity.org"
               className="admin-input mt-1.5 font-mono"
             />
+          </div>
+
+          <div className="sm:col-span-2 rounded-xl border border-[#8B75FF]/20 bg-[#090814]/50 p-4 space-y-4">
+            <div className="font-orbitron text-xs font-bold uppercase tracking-wider text-[#FF9FCA]">
+              Coordinators Directory (/contact)
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <input
+                type="text"
+                value={config.student_coordinator_1_name ?? ''}
+                onChange={(e) => setConfig({ ...config, student_coordinator_1_name: e.target.value })}
+                placeholder="Student Coordinator 1 Name"
+                className="admin-input text-xs"
+              />
+              <input
+                type="text"
+                value={config.student_coordinator_1_phone ?? ''}
+                onChange={(e) => setConfig({ ...config, student_coordinator_1_phone: e.target.value })}
+                placeholder="Student Coord 1 Phone"
+                className="admin-input font-mono text-xs"
+              />
+              <input
+                type="email"
+                value={config.student_coordinator_1_email ?? ''}
+                onChange={(e) => setConfig({ ...config, student_coordinator_1_email: e.target.value })}
+                placeholder="Student Coord 1 Email"
+                className="admin-input text-xs"
+              />
+              <input
+                type="text"
+                value={config.student_coordinator_2_name ?? ''}
+                onChange={(e) => setConfig({ ...config, student_coordinator_2_name: e.target.value })}
+                placeholder="Student Coordinator 2 Name"
+                className="admin-input text-xs"
+              />
+              <input
+                type="text"
+                value={config.student_coordinator_2_phone ?? ''}
+                onChange={(e) => setConfig({ ...config, student_coordinator_2_phone: e.target.value })}
+                placeholder="Student Coord 2 Phone"
+                className="admin-input font-mono text-xs"
+              />
+              <input
+                type="email"
+                value={config.student_coordinator_2_email ?? ''}
+                onChange={(e) => setConfig({ ...config, student_coordinator_2_email: e.target.value })}
+                placeholder="Student Coord 2 Email"
+                className="admin-input text-xs"
+              />
+              <input
+                type="text"
+                value={config.staff_coordinator_name ?? ''}
+                onChange={(e) => setConfig({ ...config, staff_coordinator_name: e.target.value })}
+                placeholder="Staff Coordinator Name"
+                className="admin-input text-xs"
+              />
+              <input
+                type="text"
+                value={config.staff_coordinator_phone ?? ''}
+                onChange={(e) => setConfig({ ...config, staff_coordinator_phone: e.target.value })}
+                placeholder="Staff Coord Phone"
+                className="admin-input font-mono text-xs"
+              />
+              <input
+                type="email"
+                value={config.staff_coordinator_email ?? ''}
+                onChange={(e) => setConfig({ ...config, staff_coordinator_email: e.target.value })}
+                placeholder="Staff Coord Email"
+                className="admin-input text-xs"
+              />
+            </div>
           </div>
 
           <div className="sm:col-span-2">
