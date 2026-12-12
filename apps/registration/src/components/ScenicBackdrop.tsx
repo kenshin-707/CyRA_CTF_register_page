@@ -1,17 +1,50 @@
+import type { ThemeMode } from '../hooks/useTheme';
+
 /**
- * Full-viewport Japanese scenic artwork ("view-japan.jpeg") paired with a
- * theme-aware frosted glass layer for both the homepage and registration flow.
+ * Full-viewport Japanese scenic backdrop tailored for 100% browser zoom across
+ * all desktop, tablet, and mobile aspect ratios.
+ * Conditionally renders only the active theme artwork so light mode never loads
+ * the night asset unnecessarily, while switching immediately on theme changes.
  */
-export function ScenicBackdrop() {
+export function ScenicBackdrop({ theme }: { theme: ThemeMode }) {
+  const isDark = theme === 'dark';
+
   return (
-    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
-      <img
-        src="/view-japan.jpeg"
-        alt=""
-        className="h-full w-full scale-[1.02] object-cover object-center opacity-100 dark:opacity-80 dark:brightness-[0.72]"
+    <div
+      aria-hidden="true"
+      className="pointer-events-none fixed inset-0 z-0 h-[100dvh] w-full overflow-hidden"
+    >
+      {isDark ? (
+        <div
+          className="absolute inset-0 h-full w-full bg-cover bg-center bg-no-repeat transition-opacity duration-300"
+          style={{
+            backgroundImage: "url('/japan_view_night.png')",
+          }}
+        />
+      ) : (
+        <div
+          className="absolute inset-0 h-full w-full bg-cover bg-center bg-no-repeat transition-opacity duration-300"
+          style={{
+            backgroundImage: "url('/view-japan.jpeg')",
+          }}
+        />
+      )}
+
+      {/* Balanced translucent scrims for readability over bright blossoms or night lanterns */}
+      <div
+        className={
+          isDark
+            ? 'absolute inset-0 bg-[#090814]/42 backdrop-blur-[2px]'
+            : 'absolute inset-0 bg-white/18 backdrop-blur-[2px]'
+        }
       />
-      <div className="absolute inset-0 bg-white/20 backdrop-blur-[5px] dark:bg-[#090814]/45 dark:backdrop-blur-[6px]" />
-      <div className="absolute inset-0 bg-gradient-to-b from-white/30 via-transparent to-white/45 dark:from-[#090814]/55 dark:via-transparent dark:to-[#090814]/70" />
+      <div
+        className={
+          isDark
+            ? 'absolute inset-0 bg-gradient-to-b from-[#090814]/55 via-transparent to-[#090814]/70'
+            : 'absolute inset-0 bg-gradient-to-b from-white/25 via-transparent to-white/40'
+        }
+      />
     </div>
   );
 }

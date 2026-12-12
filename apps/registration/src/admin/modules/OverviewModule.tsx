@@ -101,6 +101,11 @@ export function OverviewModule({
                 <span className={isOpen ? 'text-emerald-300' : 'text-rose-300'}>
                   {registrationState.status_label}
                 </span>
+                {registrationState.closure_reason !== 'open' && (
+                  <span className="ml-1.5 font-mono text-[10px] font-normal text-[#BCAEFF]">
+                    ({registrationState.closure_reason})
+                  </span>
+                )}
               </div>
             </div>
             <button

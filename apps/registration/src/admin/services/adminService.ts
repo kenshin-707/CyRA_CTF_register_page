@@ -18,6 +18,7 @@ import type {
   RegistrationStatus,
   TeamCategory,
   TeamRecord,
+  TimelineEventItem,
 } from '../../lib/types';
 import { apiUrl, getSupabaseClient } from '../../lib/supabase';
 
@@ -469,6 +470,41 @@ export async function updateEventConfig(_id: string, patch: Partial<EventConfig>
     throw new Error(data.error || 'Failed to update event configuration');
   }
   return data.config;
+}
+
+export async function fetchAdminTimeline(): Promise<{
+  events: TimelineEventItem[];
+  updated_at: string | null;
+}> {
+  const token = await getAccessToken();
+  const res = await fetch(apiUrl('/api/admin/timeline'), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return parseAdminApiResponse<{
+    events: TimelineEventItem[];
+    updated_at: string | null;
+    error?: string;
+  }>(res, 'Failed to load timeline configuration');
+}
+
+export async function updateAdminTimeline(events: TimelineEventItem[]): Promise<{
+  events: TimelineEventItem[];
+  updated_at: string | null;
+}> {
+  const token = await getAccessToken();
+  const res = await fetch(apiUrl('/api/admin/timeline'), {
+    method: 'PATCH',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ events }),
+  });
+  return parseAdminApiResponse<{
+    events: TimelineEventItem[];
+    updated_at: string | null;
+    error?: string;
+  }>(res, 'Failed to save timeline configuration');
 }
 
 export async function toggleRegistrationOpen(

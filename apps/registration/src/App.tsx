@@ -21,7 +21,7 @@ const AdminPortalApp = lazy(() => import('./admin/AdminPortalApp'));
 function PublicExperience() {
   const location = useLocation();
   const { theme, toggleTheme } = useTheme();
-  const { config } = useEventConfig();
+  const { config, loading: configLoading, error: configError } = useEventConfig();
   const { stats, refreshStats } = usePublicStats();
   const [activeSection, setActiveSection] = useState<HomeSectionId>('Home');
 
@@ -34,8 +34,8 @@ function PublicExperience() {
   }, [location.pathname, refreshStats]);
 
   return (
-    <div className="relative flex min-h-screen flex-col bg-white text-deep-violet transition-colors duration-300 dark:bg-dark-bg dark:text-dark-text">
-      <ScenicBackdrop />
+    <div className="public-ui relative flex min-h-screen flex-col text-deep-violet transition-colors duration-300 dark:text-dark-text">
+      <ScenicBackdrop theme={theme} />
       <SakuraCanvas theme={theme} intensity="normal" />
 
       <Navbar
@@ -52,6 +52,8 @@ function PublicExperience() {
             element={
               <HomePage
                 config={config}
+                configLoading={configLoading}
+                configError={configError}
                 stats={stats}
                 onActiveSectionChange={setActiveSection}
               />
@@ -67,6 +69,8 @@ function PublicExperience() {
             element={
               <HomePage
                 config={config}
+                configLoading={configLoading}
+                configError={configError}
                 stats={stats}
                 onActiveSectionChange={setActiveSection}
               />

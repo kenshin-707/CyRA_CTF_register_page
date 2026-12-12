@@ -167,7 +167,7 @@ export async function getCentralizedRegistrationStatus() {
   if (effectiveReason === 'manual_closed') {
     return {
       registration_status: 'manual_closed' as const,
-      status_label: 'Registration Closed',
+      status_label: 'CLOSED',
       closure_reason: 'manual_closed' as const,
       closed_at: config?.closed_at ?? null,
       show_counts: false,
@@ -187,12 +187,7 @@ export async function getCentralizedRegistrationStatus() {
   }
 
   const remainingParticipants = Math.max(0, MAX_PARTICIPANT_CAPACITY - totalParticipants);
-  const statusLabel =
-    effectiveReason === 'deadline_reached'
-      ? 'Registration Closed – Deadline Reached'
-      : effectiveReason === 'capacity_reached'
-        ? 'Registration Closed – Capacity Reached'
-        : 'Registration Open';
+  const statusLabel = effectiveReason === 'open' ? 'OPEN' : 'CLOSED';
 
   return {
     registration_status: effectiveReason,
@@ -282,7 +277,7 @@ export async function initTeamRegistration(input: InitRegistrationInput) {
 
   const centralState = await getCentralizedRegistrationStatus();
   if (centralState.registration_status !== 'open') {
-    throw new Error(centralState.status_label);
+    throw new Error('Registration Closed');
   }
 
   // Idempotent resume if client retries the same registration submission while registration is open
@@ -656,7 +651,7 @@ export async function uploadTeamDocument(params: {
 
   const centralState = await getCentralizedRegistrationStatus();
   if (centralState.registration_status !== 'open') {
-    throw new Error(centralState.status_label);
+    throw new Error('Registration Closed');
   }
 
   // Idempotent return if this exact upload already succeeded
@@ -882,7 +877,7 @@ export async function finalizeTeamRegistration(teamId: string) {
   const alreadySubmitted =
     team.upload_status === 'payment_pending' || team.upload_status === 'payment_verified';
   if (!alreadySubmitted && centralState.registration_status !== 'open') {
-    throw new Error(centralState.status_label);
+    throw new Error('Registration Closed');
   }
 
   const [{ data: participants, error: partErr }, { data: docs, error: docsErr }] = await Promise.all([

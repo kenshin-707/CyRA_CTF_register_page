@@ -9,7 +9,7 @@ export function LogisticsSection({ config: _config }: { config?: EventConfig }) 
   return (
     <section
       id="logistics"
-      className="relative z-20 border-t border-indigo-brand/15 bg-pale-sky/25 py-20 dark:border-dark-primary/20 dark:bg-dark-secondary/40"
+      className="relative z-20 border-t border-indigo-brand/15 bg-white/10 py-20 backdrop-blur-[2px] dark:border-white/10 dark:bg-[#090814]/20"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="grid gap-8 md:grid-cols-2">
@@ -62,7 +62,7 @@ export function LogisticsSection({ config: _config }: { config?: EventConfig }) 
           <div className="flex flex-wrap items-center gap-3 text-sm font-semibold">
             <Link
               to="/contact"
-              className="inline-flex items-center gap-2 rounded-xl border border-indigo-brand/30 bg-white/85 px-5 py-2.5 font-orbitron text-xs font-bold uppercase tracking-wider text-deep-violet transition hover:border-raspberry hover:bg-raspberry/10 hover:text-raspberry focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 dark:border-dark-primary/40 dark:bg-dark-bg/85 dark:text-dark-text dark:hover:border-raspberry-bright dark:hover:text-raspberry-rose"
+              className="inline-flex items-center gap-2 rounded-xl border border-white/60 bg-white/60 px-5 py-2.5 font-orbitron text-xs font-bold uppercase tracking-wider text-deep-violet backdrop-blur-md transition hover:border-raspberry hover:bg-raspberry/10 hover:text-raspberry focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 dark:border-white/15 dark:bg-white/5 dark:text-dark-text dark:hover:border-raspberry-bright dark:hover:text-raspberry-rose"
             >
               <MessageSquare className="h-4 w-4 text-raspberry dark:text-raspberry-rose" />
               Contact Organizers

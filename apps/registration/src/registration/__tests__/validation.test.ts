@@ -107,4 +107,15 @@ describe('registration pricing and validation', () => {
     const errs = validatePaymentStep('UTR99887766', badFile, false);
     expect(errs.length).toBe(3);
   });
+
+  it('validates official CyRA{^[!-~]+$} flag format semantics accurately', async () => {
+    const { isValidCyraFlag } = await import('../validation');
+    expect(isValidCyraFlag('CyRA{s4kur4_fl4g_2027!}')).toBe(true);
+    expect(isValidCyraFlag('CyRA{!~_AZaz09}')).toBe(true);
+    expect(isValidCyraFlag('CyRA{}')).toBe(false);
+    expect(isValidCyraFlag('cyra{lowercase_prefix}')).toBe(false);
+    expect(isValidCyraFlag('CyRA{with space}')).toBe(false);
+    expect(isValidCyraFlag('CyRA{newline\nflag}')).toBe(false);
+    expect(isValidCyraFlag('PREFIX_CyRA{ok}')).toBe(false);
+  });
 });

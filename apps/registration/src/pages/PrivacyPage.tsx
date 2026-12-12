@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Lock } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { HOST_COLLEGE_NAME, ORGANIZER_CONTACT_EMAIL } from '../lib/constants';
@@ -5,8 +6,9 @@ import type { EventConfig } from '../lib/types';
 
 export function PrivacyPage({ config }: { config: EventConfig }) {
   const officialEmail = config.contact_email?.trim() || ORGANIZER_CONTACT_EMAIL;
+  const discordUrl = config.discord_invite_url?.trim() || '';
 
-  const sections = [
+  const sections: Array<{ title: string; body: ReactNode[] }> = [
     {
       title: '1. Personal & Registration Information We Collect',
       body: [
@@ -38,7 +40,41 @@ export function PrivacyPage({ config }: { config: EventConfig }) {
     {
       title: '5. Organizer Contact for Data & Privacy Requests',
       body: [
-        `If you need corrections to your submitted participant information or wish to request removal of your registration data and uploaded documents, please contact the organizing team at ${officialEmail} or via our dedicated Contact page.`,
+        <>
+          If you need corrections to your submitted participant information or wish to request removal of your registration data and uploaded documents, please contact the organizing team through our official communication channels:{' '}
+          {discordUrl ? (
+            <a
+              href={discordUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-raspberry underline dark:text-raspberry-rose"
+            >
+              official CyRA Community Discord server
+            </a>
+          ) : (
+            <Link
+              to="/contact"
+              className="font-semibold text-raspberry underline dark:text-raspberry-rose"
+            >
+              official CyRA Community Discord server
+            </Link>
+          )}
+          , by email at{' '}
+          <a
+            href={`mailto:${officialEmail}`}
+            className="font-semibold text-raspberry underline dark:text-raspberry-rose"
+          >
+            {officialEmail}
+          </a>
+          , or via the{' '}
+          <Link
+            to="/contact"
+            className="font-semibold text-raspberry underline dark:text-raspberry-rose"
+          >
+            Contact Page
+          </Link>
+          .
+        </>,
       ],
     },
   ];

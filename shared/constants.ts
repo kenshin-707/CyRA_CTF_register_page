@@ -1,4 +1,4 @@
-import type { EventConfig } from './types';
+import type { EventConfig, TimelineEventItem, TimelineEventKey } from './types';
 
 export const FEE_PER_PARTICIPANT_INR = 250;
 export const MIN_TEAM_SIZE = 1;
@@ -57,6 +57,8 @@ export const DEFAULT_EVENT_CONFIG: EventConfig = {
   closure_reason: 'open',
   closed_at: null,
   outgoing_emails_enabled: false,
+  timeline_events: null,
+  timeline_updated_at: null,
 };
 
 export interface StaticFaqItem {
@@ -66,7 +68,8 @@ export interface StaticFaqItem {
 }
 
 export const STATIC_RULES_AND_FAQ = {
-  flag_format: 'CyRA{...}',
+  flag_format: 'CyRA{^[!-~]+$}',
+  flag_format_regex: '^CyRA\\{[!-~]+\\}$',
   general_rules: [
     'Maintain fair play, integrity, and sportsmanship toward all participants and organizers.',
     "Do not attack, probe, or attempt to compromise the CTF platform, registration portal, or other participants' systems.",
@@ -80,12 +83,12 @@ export const STATIC_RULES_AND_FAQ = {
     'Accurate participant names, college details, valid email addresses, and college ID images are required during registration.',
     'Internal college teams (Sree Sakthi Engineering College) and external teams compete in separate classification tracks and prize pools.',
     'Team captains and members are jointly responsible for keeping their assigned CTFd login credentials confidential.',
-    'Flags must match the official competition flag format unless an individual challenge states otherwise.',
+    'Flags must strictly follow the official competition format CyRA{^[!-~]+$} (regex ^CyRA\\{[!-~]+\\}$, starting with CyRA{, ending with }, containing at least one printable ASCII character from ! through ~, case-sensitive, with no spaces or control characters).',
   ],
   round1_rules: [
     'Round 1 runs online for 24 hours (January 9, 2027 6:00 PM IST – January 10, 2027 6:00 PM IST) in Jeopardy format.',
     'Challenges span Web, PWN, Reverse Engineering (RE), Cryptography, Linux, Forensics, OSINT, Misc, and Threat Intelligence.',
-    'Submit flags exactly in the announced format on the CTFd platform before the round timer ends.',
+    'Submit flags in the exact format CyRA{^[!-~]+$} (regex ^CyRA\\{[!-~]+\\}$, case-sensitive printable ASCII only, no spaces) on the CTFd platform before the round timer ends.',
     'Publicly available security tools, debuggers, disassemblers, and scripting are permitted; automated platform flooding and flag hoarding/sharing are prohibited.',
     'Top-performing teams from Round 1 qualify for the offline King of the Hill final.',
   ],
@@ -142,34 +145,182 @@ export const STATIC_RULES_AND_FAQ = {
   ] satisfies StaticFaqItem[],
 };
 
-export const TIMELINE_EVENTS = [
+export const DEFAULT_TIMELINE_EVENTS: TimelineEventItem[] = [
   {
-    title: 'Registration closes',
-    dateLabel: 'January 5, 2027',
-    timeLabel: 'January 5, 2027 · 11:59 PM IST',
-    badge: 'Phase 01 · Enlistment',
-    description: 'Final deadline (January 5, 2027) for Internal and External team registrations and payment submissions.',
+    key: 'registration_opens',
+    title: 'Registration Opens',
+    date: '2026-12-15',
+    start_time: '',
+    end_time: '',
+    badge: 'Phase 00 · Enlistment',
+    description: 'Registration officially opens for CyRA CTF 1.0.',
+    display_order: 1,
+    visible: true,
   },
   {
-    title: 'Online qualifiers',
-    dateLabel: 'January 9 – January 10, 2027',
-    timeLabel: 'January 9, 6 PM – January 10, 6 PM',
-    badge: 'Round 1 · Jeopardy',
+    key: 'registration_closes',
+    title: 'Registration Closes',
+    date: '2027-01-05',
+    start_time: '23:59',
+    end_time: '',
+    badge: 'Phase 01 · Enlistment Closes',
     description:
-      '24-hour online Jeopardy CTF featuring Web, PWN, RE, Crypto, Linux, Forensics, OSINT, Misc, and Threat Intel challenges.',
+      'Final deadline for Internal and External team registrations and payment submissions.',
+    display_order: 2,
+    visible: true,
   },
   {
-    title: 'Offline finals',
-    dateLabel: 'January 23, 2027',
-    timeLabel: 'January 23, 2027 · 10 AM – 6 PM (Tentative)',
+    key: 'online_qualifiers_start',
+    title: 'Online Qualifiers Start',
+    date: '2027-01-09',
+    start_time: '18:00',
+    end_time: '',
+    badge: 'Round 1 · Jeopardy Begins',
+    description:
+      '24-hour online Jeopardy CTF qualifiers begin featuring Web, PWN, RE, Crypto, Linux, Forensics, OSINT, Misc, and Threat Intel challenges.',
+    display_order: 3,
+    visible: true,
+  },
+  {
+    key: 'online_qualifiers_end',
+    title: 'Online Qualifiers End',
+    date: '2027-01-10',
+    start_time: '18:00',
+    end_time: '',
+    badge: 'Round 1 · Jeopardy Ends',
+    description:
+      '24-hour online Jeopardy CTF concludes and scoreboard freezes for Round 2 finalist verification.',
+    display_order: 4,
+    visible: true,
+  },
+  {
+    key: 'offline_finals',
+    title: 'Offline Finals',
+    date: '2027-01-23',
+    start_time: '10:00',
+    end_time: '18:00',
     badge: 'Round 2 · King of the Hill',
-    description: 'Offline King of the Hill (KoTH) final round. Accommodation and meals provided for finalists.',
+    description:
+      'Offline King of the Hill (KoTH) final round. Accommodation and meals provided for finalists.',
+    display_order: 5,
+    visible: true,
   },
   {
-    title: 'Award ceremony',
-    dateLabel: 'January 23, 2027',
-    timeLabel: 'January 23, 2027 · 6 PM – 7 PM',
+    key: 'award_ceremony',
+    title: 'Award Ceremony',
+    date: '2027-01-23',
+    start_time: '18:00',
+    end_time: '19:00',
     badge: 'Venue: Seminar Hall',
-    description: 'Closing ceremony, Internal & External awards, certificates, and Prize Pool distribution.',
+    description:
+      'Closing ceremony, Internal & External awards, certificates, and Prize Pool distribution.',
+    display_order: 6,
+    visible: true,
   },
+];
+
+const TIMELINE_KEY_SET = new Set<TimelineEventKey>(
+  DEFAULT_TIMELINE_EVENTS.map((ev) => ev.key)
+);
+
+export function sortAndNormalizeTimelineEvents(raw?: unknown): TimelineEventItem[] {
+  const byKey = new Map<TimelineEventKey, TimelineEventItem>();
+  for (const def of DEFAULT_TIMELINE_EVENTS) {
+    byKey.set(def.key, { ...def });
+  }
+
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (!item || typeof item !== 'object') continue;
+      const rec = item as Partial<TimelineEventItem>;
+      if (!rec.key || !TIMELINE_KEY_SET.has(rec.key)) continue;
+      const fallback = byKey.get(rec.key)!;
+      byKey.set(rec.key, {
+        key: rec.key,
+        title: typeof rec.title === 'string' && rec.title.trim() ? rec.title.trim() : fallback.title,
+        date:
+          typeof rec.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rec.date.trim())
+            ? rec.date.trim()
+            : fallback.date,
+        start_time:
+          typeof rec.start_time === 'string' && /^(\d{2}:\d{2})?$/.test(rec.start_time.trim())
+            ? rec.start_time.trim()
+            : fallback.start_time,
+        end_time:
+          typeof rec.end_time === 'string' && /^(\d{2}:\d{2})?$/.test(rec.end_time.trim())
+            ? rec.end_time.trim()
+            : fallback.end_time,
+        badge: typeof rec.badge === 'string' && rec.badge.trim() ? rec.badge.trim() : fallback.badge,
+        description:
+          typeof rec.description === 'string' && rec.description.trim()
+            ? rec.description.trim()
+            : fallback.description,
+        display_order:
+          typeof rec.display_order === 'number' && Number.isFinite(rec.display_order)
+            ? Math.max(1, Math.round(rec.display_order))
+            : fallback.display_order,
+        visible: typeof rec.visible === 'boolean' ? rec.visible : fallback.visible,
+      });
+    }
+  }
+
+  return Array.from(byKey.values()).sort((a, b) => {
+    if (a.display_order !== b.display_order) return a.display_order - b.display_order;
+    const cmpDate = a.date.localeCompare(b.date);
+    if (cmpDate !== 0) return cmpDate;
+    return a.start_time.localeCompare(b.start_time);
+  });
+}
+
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
 ] as const;
+
+export function formatTimelineDateLabel(dateStr: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
+  if (!m) return dateStr;
+  const year = Number(m[1]);
+  const monthIdx = Number(m[2]) - 1;
+  const day = Number(m[3]);
+  const monthName = MONTH_NAMES[monthIdx];
+  if (!monthName) return dateStr;
+  return `${day} ${monthName} ${year}`;
+}
+
+function formatClock12h(hhmm: string): string {
+  const m = /^(\d{2}):(\d{2})$/.exec(hhmm.trim());
+  if (!m) return hhmm;
+  const hour24 = Number(m[1]);
+  const minute = Number(m[2]);
+  const suffix = hour24 >= 12 ? 'PM' : 'AM';
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return minute === 0 ? `${hour12}:00 ${suffix}` : `${hour12}:${String(minute).padStart(2, '0')} ${suffix}`;
+}
+
+export function formatTimelineEventTimeLabel(
+  ev: Pick<TimelineEventItem, 'date' | 'start_time' | 'end_time'>
+): string {
+  const datePart = formatTimelineDateLabel(ev.date);
+  const start = ev.start_time.trim();
+  const end = ev.end_time.trim();
+  if (start && end) {
+    return `${datePart} · ${formatClock12h(start)} – ${formatClock12h(end)} IST`;
+  }
+  if (start) {
+    return `${datePart} · ${formatClock12h(start)} IST`;
+  }
+  return datePart;
+}
+
+export const TIMELINE_EVENTS = DEFAULT_TIMELINE_EVENTS;

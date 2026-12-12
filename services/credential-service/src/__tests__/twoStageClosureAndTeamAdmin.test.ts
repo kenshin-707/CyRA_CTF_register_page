@@ -70,16 +70,17 @@ describe('centralized closure enforcement, two-stage payment, and leader email w
 
     const { getPublicRegistrationStats } = await import('../services/registrationService.js');
 
-    // 1. Manual closure suppresses all counts
+    // 1. Manual closure suppresses all counts and standardizes public status label to CLOSED
     const manual = await getPublicRegistrationStats();
     expect(manual.registration_status).toBe('manual_closed');
-    expect(manual.status_label).toBe('Registration Closed');
+    expect(manual.closure_reason).toBe('manual_closed');
+    expect(manual.status_label).toBe('CLOSED');
     expect(manual.show_counts).toBe(false);
     expect(manual.total_teams).toBeNull();
     expect(manual.total_participants).toBeNull();
     expect(manual.remaining_participants).toBeNull();
 
-    // 2. Deadline reached shows counts and correct closure label
+    // 2. Deadline reached preserves internal closure reason & counts with standardized CLOSED label
     mockConfig = {
       id: 'cfg-1',
       registration_open: true,
@@ -90,12 +91,13 @@ describe('centralized closure enforcement, two-stage payment, and leader email w
     };
     const deadline = await getPublicRegistrationStats();
     expect(deadline.registration_status).toBe('deadline_reached');
-    expect(deadline.status_label).toBe('Registration Closed – Deadline Reached');
+    expect(deadline.closure_reason).toBe('deadline_reached');
+    expect(deadline.status_label).toBe('CLOSED');
     expect(deadline.show_counts).toBe(true);
     expect(deadline.total_teams).toBe(2);
     expect(deadline.total_participants).toBe(7);
 
-    // 3. Capacity reached shows counts (2,000) and capacity label
+    // 3. Capacity reached preserves internal closure reason & counts with standardized CLOSED label
     mockConfig = {
       id: 'cfg-1',
       registration_open: true,
@@ -107,7 +109,8 @@ describe('centralized closure enforcement, two-stage payment, and leader email w
     mockTeams = Array.from({ length: 500 }, () => ({ team_size: 4 }));
     const capacity = await getPublicRegistrationStats();
     expect(capacity.registration_status).toBe('capacity_reached');
-    expect(capacity.status_label).toBe('Registration Closed – Capacity Reached');
+    expect(capacity.closure_reason).toBe('capacity_reached');
+    expect(capacity.status_label).toBe('CLOSED');
     expect(capacity.show_counts).toBe(true);
     expect(capacity.total_participants).toBe(2000);
     expect(capacity.remaining_participants).toBe(0);

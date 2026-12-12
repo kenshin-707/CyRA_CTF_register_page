@@ -20,6 +20,7 @@ import { EventConfigModule } from './modules/EventConfigModule';
 import { OverviewModule } from './modules/OverviewModule';
 import { PaymentsModule } from './modules/PaymentsModule';
 import { RegistrationsModule } from './modules/RegistrationsModule';
+import { TimelineConfigModule } from './modules/TimelineConfigModule';
 import {
   fetchAdminDashboardSummary,
   getCurrentAdminProfile,
@@ -240,6 +241,7 @@ export function AdminPortalApp() {
           }
         />
         <Route path="config" element={<EventConfigModule onNotice={notify} />} />
+        <Route path="timeline" element={<TimelineConfigModule onNotice={notify} />} />
         <Route
           path="settings"
           element={<AdminSettingsModule currentAdmin={admin} onNotice={notify} />}

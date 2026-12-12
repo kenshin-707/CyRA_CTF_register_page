@@ -137,7 +137,7 @@ export function ContactPage({ config }: { config: EventConfig }) {
           </p>
           <a
             href={`mailto:${officialEmail}`}
-            className="mt-4 inline-flex items-center gap-2 rounded-xl border border-indigo-brand/30 bg-white/85 px-4 py-2.5 text-sm font-semibold text-deep-violet transition hover:border-raspberry hover:text-raspberry focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 dark:border-dark-primary/40 dark:bg-dark-bg/85 dark:text-dark-text dark:hover:border-raspberry-bright dark:hover:text-raspberry-rose"
+            className="mt-4 inline-flex items-center gap-2 rounded-xl border border-white/60 bg-white/60 px-4 py-2.5 text-sm font-semibold text-deep-violet backdrop-blur-md transition hover:border-raspberry hover:text-raspberry focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 dark:border-white/15 dark:bg-white/5 dark:text-dark-text dark:hover:border-raspberry-bright dark:hover:text-raspberry-rose"
           >
             <Mail className="h-4 w-4 text-raspberry dark:text-raspberry-rose" />
             {officialEmail}
@@ -172,7 +172,7 @@ export function ContactPage({ config }: { config: EventConfig }) {
               Join Official Discord
             </a>
           ) : (
-            <p className="mt-4 rounded-xl border border-indigo-brand/20 bg-pale-sky/50 px-4 py-2.5 text-xs text-deep-violet/80 dark:border-dark-primary/30 dark:bg-dark-bg/70 dark:text-dark-lavender">
+            <p className="mt-4 rounded-xl border border-white/55 bg-white/45 px-4 py-2.5 text-xs text-deep-violet/80 backdrop-blur-sm dark:border-white/10 dark:bg-white/[0.04] dark:text-dark-lavender">
               Official Discord invitation link will be published here once configured by the organizers.
             </p>
           )}

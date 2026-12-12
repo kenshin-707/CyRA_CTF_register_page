@@ -8,7 +8,6 @@ import {
   Building2,
   CheckCircle2,
   CreditCard,
-  Download,
   Loader2,
   Mail,
   Pencil,
@@ -26,7 +25,6 @@ import {
   SmoothStepContent,
   SmoothSubmissionTracker,
 } from '../components/smoothui/SmoothRegistrationMotion';
-import { downloadRegistrationConfirmationPdf } from '../lib/confirmationPdf';
 import {
   ALLOWED_ID_MIME_TYPES,
   ALLOWED_PAYMENT_MIME_TYPES,
@@ -70,11 +68,11 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const USERNAME_REGEX = /^[a-zA-Z0-9_-]{3,32}$/;
 
 const STEPS = [
-  { num: 1, code: '01', title: 'Team category' },
+  { num: 1, code: '01', title: 'Team details' },
   { num: 2, code: '02', title: 'Team size' },
-  { num: 3, code: '03', title: 'Participants' },
+  { num: 3, code: '03', title: 'Participant information' },
   { num: 4, code: '04', title: 'Payment' },
-  { num: 5, code: '05', title: 'Review details' },
+  { num: 5, code: '05', title: 'Review & submit' },
 ] as const;
 
 function makeEmptyParticipant(isLeader: boolean, defaultCollege: string): ParticipantFormInput {
@@ -90,7 +88,7 @@ function makeEmptyParticipant(isLeader: boolean, defaultCollege: string): Partic
 }
 
 const INPUT_CLASS =
-  'mt-1.5 w-full rounded-lg border border-slate-300/80 bg-white/85 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 transition-colors duration-150 focus:border-[#C80858] focus:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C80858]/25 dark:border-white/15 dark:bg-[#0B0A12]/80 dark:text-[#F5F1FF] dark:placeholder:text-[#8E8A9E] dark:focus:border-[#E11D6D] dark:focus:bg-[#0B0A12]/95 dark:focus-visible:ring-[#E11D6D]/30';
+  'mt-1.5 w-full rounded-xl border border-white/65 bg-white/70 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 backdrop-blur-md transition-colors duration-150 focus:border-[#C80858] focus:bg-white/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C80858]/25 dark:border-white/15 dark:bg-[#0B0A12]/65 dark:text-[#F5F1FF] dark:placeholder:text-[#8E8A9E] dark:focus:border-[#E11D6D] dark:focus:bg-[#0B0A12]/85 dark:focus-visible:ring-[#E11D6D]/30';
 
 export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
   const shouldReduceMotion = useReducedMotion();
@@ -120,7 +118,7 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
   const [submissionStage, setSubmissionStage] = useState(0);
   const [uploadStatusText, setUploadStatusText] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<RegistrationConfirmation | null>(null);
-  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [participantOpenIndex, setParticipantOpenIndex] = useState(0);
 
   const teamAbortRef = useRef<AbortController | null>(null);
   const usernameTimersRef = useRef<Record<number, number>>({});
@@ -142,15 +140,7 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
   const showCounts = registrationStatus !== 'manual_closed' && (stats?.show_counts ?? true);
   const isFinalTeamGrace = Boolean(stats?.final_team_grace_active);
   const isClosed = registrationStatus !== 'open';
-  const closureMessage =
-    stats?.status_label ??
-    (registrationStatus === 'manual_closed'
-      ? 'Registration Closed'
-      : registrationStatus === 'deadline_reached'
-        ? 'Registration Closed – Deadline Reached'
-        : registrationStatus === 'capacity_reached'
-          ? 'Registration Closed – Capacity Reached'
-          : 'Registration Open');
+  const closureMessage = isClosed ? 'CLOSED' : 'OPEN';
 
   useEffect(() => {
     const usernameTimers = usernameTimersRef.current;
@@ -594,21 +584,6 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
     }
   };
 
-  const handleDownloadPdf = async () => {
-    if (!confirmation || downloadingPdf) return;
-    setDownloadingPdf(true);
-    try {
-      await downloadRegistrationConfirmationPdf({
-        confirmation,
-        fallbackCollegeName: teamCategory === 'internal' ? HOST_COLLEGE_NAME : collegeName,
-        fallbackParticipants: participants,
-        contactEmail: config.contact_email,
-      });
-    } finally {
-      setDownloadingPdf(false);
-    }
-  };
-
   if (confirmation) {
     const ackSent = Boolean(confirmation.acknowledgement_sent);
 
@@ -617,7 +592,7 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
         initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: shouldReduceMotion ? 0.01 : 0.28 }}
-        className="rounded-2xl border border-white/60 bg-white/70 p-6 shadow-lg backdrop-blur-xl dark:border-white/15 dark:bg-[#11101B]/70 sm:p-8"
+        className="glass-panel-elevated rounded-2xl p-6 sm:p-8"
       >
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-6 dark:border-white/10">
           <div className="flex items-start gap-4">
@@ -636,23 +611,9 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
               </p>
             </div>
           </div>
-
-          <button
-            type="button"
-            disabled={downloadingPdf}
-            onClick={() => void handleDownloadPdf()}
-            className="inline-flex h-10 items-center gap-2 rounded-xl bg-indigo-brand px-4 text-xs font-orbitron font-bold uppercase tracking-wider text-white shadow-sm transition hover:bg-[#C80858] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C80858]/50 active:scale-[0.98] disabled:opacity-50 dark:hover:bg-[#E11D6D]"
-          >
-            {downloadingPdf ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Download className="h-4 w-4" />
-            )}
-            Download Confirmation
-          </button>
         </div>
 
-        <dl className="mt-6 divide-y divide-slate-200 rounded-xl border border-slate-200 bg-slate-50/75 px-4 text-sm dark:divide-white/10 dark:border-white/10 dark:bg-[#0B0A12]">
+        <dl className="mt-6 divide-y divide-slate-200/70 rounded-xl border border-white/60 bg-white/50 px-4 text-sm backdrop-blur-md dark:divide-white/10 dark:border-white/10 dark:bg-[#0B0A12]/60">
           <div className="flex items-center justify-between py-3">
             <dt className="text-slate-500 dark:text-[#8E8A9E]">Team name</dt>
             <dd className="font-medium text-slate-900 dark:text-[#F5F1FF]">{confirmation.team_name}</dd>
@@ -702,15 +663,6 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
           >
             Return to homepage
           </Link>
-          <button
-            type="button"
-            disabled={downloadingPdf}
-            onClick={() => void handleDownloadPdf()}
-            className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition hover:border-[#C80858] hover:text-[#C80858] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C80858]/30 dark:border-white/15 dark:bg-[#181624] dark:text-[#F5F1FF] dark:hover:border-[#FF9FCA]"
-          >
-            <Download className="h-4 w-4" />
-            Save PDF Copy
-          </button>
         </div>
       </motion.div>
     );
@@ -725,17 +677,17 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
           </div>
           <div>
             <p className="font-mono text-xs font-semibold uppercase tracking-wider text-rose-600 dark:text-rose-300">
-              Portal Locked
+              Registration Status
             </p>
             <h2 className="mt-1 font-orbitron text-xl font-bold text-slate-900 dark:text-[#F5F1FF]">
               {closureMessage}
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-[#B8B4C8]">
               {registrationStatus === 'manual_closed'
-                ? 'Registration Closed. New team submissions are currently disabled by event administrators.'
+                ? 'Registration is closed. New team submissions are currently disabled.'
                 : registrationStatus === 'deadline_reached'
-                  ? `The registration window closed on ${new Date(config.registration_closes_at).toLocaleString()}.`
-                  : `Maximum participant capacity (${(stats?.max_participants ?? 2000).toLocaleString()}) has been reached.`}
+                  ? `Registration is closed as of ${new Date(config.registration_closes_at).toLocaleString()}.`
+                  : `Registration is closed (${(stats?.max_participants ?? 2000).toLocaleString()} participant limit reached).`}
             </p>
           </div>
         </div>
@@ -762,12 +714,12 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
         )}
 
         <div className="mt-6">
-          <Link
-            to="/"
-            className="inline-flex h-10 items-center justify-center rounded-lg bg-[#C80858] px-5 text-sm font-medium text-white transition-colors duration-150 hover:bg-[#A60648] dark:bg-[#E11D6D] dark:hover:bg-[#C80858]"
-          >
-            Return to homepage
-          </Link>
+          <div className="flex flex-wrap gap-3">
+            <Link to="/rules" className="inline-flex h-10 items-center justify-center rounded-lg bg-[#C80858] px-5 text-sm font-medium text-white transition-colors duration-150 hover:bg-[#A60648] dark:bg-[#E11D6D] dark:hover:bg-[#C80858]">View rules</Link>
+            <Link to="/contact" className="inline-flex h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-5 text-sm font-medium text-slate-700 transition-colors hover:border-[#C80858] hover:text-[#C80858] dark:border-white/15 dark:bg-white/5 dark:text-[#F5F1FF]">Contact organizers</Link>
+            <Link to="/" className="inline-flex h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-5 text-sm font-medium text-slate-700 transition-colors hover:border-[#C80858] hover:text-[#C80858] dark:border-white/15 dark:bg-white/5 dark:text-[#F5F1FF]">Return home</Link>
+            {config.discord_invite_url && <a href={config.discord_invite_url} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-5 text-sm font-medium text-slate-700 transition-colors hover:border-[#C80858] hover:text-[#C80858] dark:border-white/15 dark:bg-white/5 dark:text-[#F5F1FF]">Join Discord</a>}
+          </div>
         </div>
       </div>
     );
@@ -775,6 +727,10 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
 
   return (
     <div className="space-y-6">
+      <div className="flex items-start gap-3 rounded-xl border border-indigo-brand/20 bg-white/55 px-4 py-3 text-sm leading-relaxed text-slate-700 backdrop-blur-md dark:border-white/10 dark:bg-[#11101B]/70 dark:text-[#D5D1E4]">
+        <Users className="mt-0.5 h-4 w-4 shrink-0 text-[#C80858] dark:text-[#FF9FCA]" aria-hidden="true" />
+        <p><strong>Before you begin:</strong> have your team members&apos; email addresses, college ID images, and payment details ready.</p>
+      </div>
       {!isClosed && isFinalTeamGrace && stats && stats.total_participants !== null && (
         <div className="flex items-center gap-3 rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-200">
           <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.5} />
@@ -796,10 +752,15 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
       )}
 
       {/* SmoothUI Animated 5-Step Progress Header */}
-      <SmoothAnimatedStepper steps={STEPS} currentStep={step} />
+      <div>
+        <SmoothAnimatedStepper steps={STEPS} currentStep={step} />
+        <p className="mt-2 text-center text-sm text-slate-600 dark:text-[#B8B4C8] sm:hidden" aria-live="polite">
+          Step {step} of {STEPS.length} — {STEPS[step - 1].title}
+        </p>
+      </div>
 
       {/* Main Wizard Card */}
-      <div className="rounded-2xl border border-white/60 bg-white/65 p-6 shadow-lg backdrop-blur-xl dark:border-white/15 dark:bg-[#11101B]/65 sm:p-8">
+      <div className="glass-panel-elevated rounded-2xl p-6 sm:p-8">
         <AnimatePresence>
           {errors.length > 0 && (
             <motion.div
@@ -807,6 +768,7 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
               animate={{ opacity: 1, y: 0 }}
               exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
               transition={{ duration: shouldReduceMotion ? 0.01 : 0.2 }}
+              role="alert"
               className="mb-6 rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-700 dark:text-rose-200"
             >
               <div className="font-medium">Fix the following before continuing</div>
@@ -837,10 +799,10 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
                   type="button"
                   aria-pressed={teamCategory === 'internal'}
                   onClick={() => handleCategoryChange('internal')}
-                  className={`rounded-xl border p-4 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C80858]/30 active:scale-[0.99] ${
+                  className={`rounded-xl border p-4 text-left backdrop-blur-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C80858]/30 active:scale-[0.99] ${
                     teamCategory === 'internal'
                       ? 'border-[#C80858] bg-[#C80858]/10 dark:border-[#E11D6D] dark:bg-[#E11D6D]/15'
-                      : 'border-slate-200/80 bg-white/55 hover:border-slate-300 dark:border-white/10 dark:bg-[#181624]/60 dark:hover:border-white/20'
+                      : 'border-white/60 bg-white/50 hover:border-slate-300 dark:border-white/12 dark:bg-[#181624]/50 dark:hover:border-white/25'
                   }`}
                 >
                   <div className="flex items-center gap-2.5">
@@ -865,10 +827,10 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
                   type="button"
                   aria-pressed={teamCategory === 'external'}
                   onClick={() => handleCategoryChange('external')}
-                  className={`rounded-xl border p-4 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C80858]/30 active:scale-[0.99] ${
+                  className={`rounded-xl border p-4 text-left backdrop-blur-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C80858]/30 active:scale-[0.99] ${
                     teamCategory === 'external'
                       ? 'border-[#C80858] bg-[#C80858]/10 dark:border-[#E11D6D] dark:bg-[#E11D6D]/15'
-                      : 'border-slate-200/80 bg-white/55 hover:border-slate-300 dark:border-white/10 dark:bg-[#181624]/60 dark:hover:border-white/20'
+                      : 'border-white/60 bg-white/50 hover:border-slate-300 dark:border-white/12 dark:bg-[#181624]/50 dark:hover:border-white/25'
                   }`}
                 >
                   <div className="flex items-center gap-2.5">
@@ -1015,7 +977,7 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
                   Participant details
                 </h2>
                 <p className="mt-1 text-sm text-slate-600 dark:text-[#B8B4C8]">
-                  Each participant requires a globally unique CTF username, valid email, 10-digit Indian mobile number (+91), and college ID image (JPG, JPEG, PNG, or WebP, max 2 MB).
+                  Add each participant&apos;s contact details and college ID. Fields marked * are required; usernames and email addresses are checked for availability as you type.
                 </p>
               </div>
 
@@ -1027,6 +989,14 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
                     const phoneValid = isValidIndianPhoneDigits(phoneDigits);
                     const uCheck = usernameChecks[idx] ?? IDLE_CHECK;
                     const eCheck = emailChecks[idx] ?? IDLE_CHECK;
+                    const participantComplete = Boolean(
+                      p.full_name.trim() &&
+                        p.ctf_username.trim() &&
+                        p.college_name.trim() &&
+                        isValidIndianPhoneDigits(phoneDigits) &&
+                        EMAIL_REGEX.test(p.email.trim()) &&
+                        p.college_id_file
+                    );
 
                     return (
                       <motion.div
@@ -1035,21 +1005,26 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
                         animate={{ opacity: 1, y: 0 }}
                         exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
                         transition={{ duration: shouldReduceMotion ? 0.01 : 0.2 }}
-                        className="rounded-xl border border-slate-200/80 bg-white/55 p-4 dark:border-white/10 dark:bg-[#181624]/60 sm:p-5"
+                        className="rounded-xl border border-white/60 bg-white/50 p-4 backdrop-blur-md dark:border-white/12 dark:bg-[#181624]/50 sm:p-5"
                       >
-                        <div className="mb-4 flex items-center justify-between border-b border-slate-200 pb-3 dark:border-white/10">
+                        <button
+                          type="button"
+                          aria-expanded={participantOpenIndex === idx}
+                          onClick={() => setParticipantOpenIndex(idx)}
+                          className="mb-4 flex w-full items-center justify-between border-b border-slate-200 pb-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C80858]/30 dark:border-white/10"
+                        >
                           <div className="flex items-center gap-2 text-sm font-medium text-slate-900 dark:text-[#F5F1FF]">
                             <UserCheck className="h-4 w-4 text-slate-500 dark:text-[#8E8A9E]" strokeWidth={1.5} />
                             {idx === 0 ? 'Participant 1 — Team leader' : `Participant ${idx + 1}`}
                           </div>
-                          {idx === 0 && (
-                            <span className="rounded-md border border-slate-200 bg-white px-2 py-0.5 font-mono text-xs text-slate-600 dark:border-white/10 dark:bg-[#0B0A12] dark:text-[#B8B4C8]">
-                              Leader
-                            </span>
-                          )}
-                        </div>
+                          <div className="flex items-center gap-2">
+                            {idx === 0 && <span className="rounded-md border border-slate-200 bg-white px-2 py-0.5 font-mono text-xs text-slate-600 dark:border-white/10 dark:bg-[#0B0A12] dark:text-[#B8B4C8]">Leader</span>}
+                            {participantComplete && <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300"><CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> Complete</span>}
+                            <span className="text-xs text-slate-500 sm:hidden">{participantOpenIndex === idx ? 'Hide' : 'Edit'}</span>
+                          </div>
+                        </button>
 
-                        <div className="grid gap-4 sm:grid-cols-2">
+                        <div className={`${participantOpenIndex === idx ? 'grid' : 'hidden'} gap-4 sm:grid sm:grid-cols-2`}>
                           <div>
                             <label className="block text-sm font-medium text-slate-700 dark:text-[#B8B4C8]">
                               Full name *
@@ -1315,7 +1290,7 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
                 <>
                   {/* Team & Payment Overview */}
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="rounded-xl border border-slate-200/80 bg-white/55 p-4 text-xs dark:border-white/10 dark:bg-[#181624]/60">
+                    <div className="rounded-xl border border-white/60 bg-white/50 p-4 text-xs backdrop-blur-md dark:border-white/12 dark:bg-[#181624]/50">
                       <div className="flex items-center justify-between border-b border-slate-200 pb-2 dark:border-white/10">
                         <span className="font-semibold text-slate-900 dark:text-[#F5F1FF]">Team details</span>
                         <button
@@ -1350,7 +1325,7 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
                       </dl>
                     </div>
 
-                    <div className="rounded-xl border border-slate-200/80 bg-white/55 p-4 text-xs dark:border-white/10 dark:bg-[#181624]/60">
+                    <div className="rounded-xl border border-white/60 bg-white/50 p-4 text-xs backdrop-blur-md dark:border-white/12 dark:bg-[#181624]/50">
                       <div className="flex items-center justify-between border-b border-slate-200 pb-2 dark:border-white/10">
                         <span className="font-semibold text-slate-900 dark:text-[#F5F1FF]">Payment summary</span>
                         <button
@@ -1431,7 +1406,7 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
                             <div>
                               CTF Username:{' '}
                               <span className="font-mono font-medium text-slate-900 dark:text-[#F5F1FF]">
-                                @{p.ctf_username}
+                                {p.ctf_username}
                               </span>
                             </div>
                             <div>Phone: +91 {normalizeIndianPhoneDigits(p.phone_number)}</div>
@@ -1446,30 +1421,7 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
                   </div>
 
                   {/* Privacy Policy & Terms Acceptance */}
-                  <div className="rounded-xl border border-slate-200 bg-white/70 p-4 text-xs leading-relaxed text-slate-700 dark:border-white/10 dark:bg-[#0B0A12]/70 dark:text-[#B8B4C8]">
-                    <div className="mb-2.5 flex flex-wrap items-center gap-3 text-xs font-semibold">
-                      <a
-                        href="/terms"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-[#C80858] underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C80858]/40 dark:text-[#FF9FCA]"
-                      >
-                        Read Terms &amp; Conditions ↗
-                      </a>
-                      <span aria-hidden="true" className="text-slate-400">·</span>
-                      <a
-                        href="/privacy"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-[#C80858] underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C80858]/40 dark:text-[#FF9FCA]"
-                      >
-                        Read Privacy Policy ↗
-                      </a>
-                      <span className="text-[11px] font-normal text-slate-500 dark:text-[#8E8A9E]">
-                        (Opens in a new tab without losing your form details)
-                      </span>
-                    </div>
-
+                  <div className="rounded-xl border border-white/60 bg-white/55 p-4 text-xs leading-relaxed text-slate-700 backdrop-blur-md dark:border-white/12 dark:bg-[#0B0A12]/60 dark:text-[#B8B4C8]">
                     <label className="flex cursor-pointer items-start gap-3">
                       <input
                         type="checkbox"

@@ -26,6 +26,10 @@ import {
   getCentralizedRegistrationStatus,
   MAX_PARTICIPANT_CAPACITY,
 } from '../services/registrationService.js';
+import {
+  sortAndNormalizeTimelineEvents,
+  timelineUpdatePayloadSchema,
+} from '../lib/timelineConfig.js';
 
 export const adminRouter = Router();
 
@@ -289,6 +293,121 @@ adminRouter.patch(
 
       res.json({ config: updated });
     } catch (err) {
+      next(err);
+    }
+  }
+);
+
+adminRouter.get(
+  '/timeline',
+  requireAdmin(['super_admin', 'admin', 'reviewer']),
+  async (_req, res, next) => {
+    try {
+      const supabase = getSupabaseAdmin();
+      const { data: cfg, error } = await supabase
+        .from('event_config')
+        .select('id, timeline_events, timeline_updated_at')
+        .limit(1)
+        .maybeSingle();
+
+      if (error && !/timeline_events|timeline_updated_at/i.test(error.message)) {
+        throw new Error(`Failed to load timeline configuration: ${error.message}`);
+      }
+
+      const row = (cfg as {
+        timeline_events?: unknown;
+        timeline_updated_at?: string | null;
+      } | null) ?? null;
+
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        events: sortAndNormalizeTimelineEvents(row?.timeline_events),
+        updated_at: row?.timeline_updated_at ?? null,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+adminRouter.patch(
+  '/timeline',
+  requireAdmin(['super_admin', 'admin']),
+  async (req, res, next) => {
+    try {
+      const body = timelineUpdatePayloadSchema.parse(req.body ?? {});
+      const normalizedEvents = sortAndNormalizeTimelineEvents(body.events);
+
+      const supabase = getSupabaseAdmin();
+      const { data: cfg, error: cfgErr } = await supabase
+        .from('event_config')
+        .select('id')
+        .limit(1)
+        .maybeSingle();
+
+      if (cfgErr || !cfg) {
+        res.status(404).json({ error: 'Event configuration record not found' });
+        return;
+      }
+
+      const nowIso = new Date().toISOString();
+      // Update strictly timeline display fields only; never alter registration_open,
+      // closure_reason, or centralized deadline enforcement here.
+      const { data: updated, error: updErr } = await supabase
+        .from('event_config')
+        .update({
+          timeline_events: normalizedEvents,
+          timeline_updated_at: nowIso,
+          timeline_updated_by: req.admin!.id,
+        })
+        .eq('id', cfg.id)
+        .select('id, timeline_events, timeline_updated_at')
+        .single();
+
+      if (updErr) {
+        if (/timeline_events|timeline_updated_at|timeline_updated_by/i.test(updErr.message)) {
+          res.status(400).json({
+            error:
+              'Timeline columns are missing on event_config. Apply supabase/migrations/0013_timeline_management.sql in Supabase first.',
+          });
+          return;
+        }
+        throw new Error(`Failed to update timeline configuration: ${updErr.message}`);
+      }
+
+      await recordAdminAuditLog({
+        actorId: req.admin!.id,
+        actorEmail: req.admin!.email,
+        action: 'event_config.timeline_updated',
+        targetType: 'event_config',
+        targetId: String(cfg.id),
+        details: {
+          events: normalizedEvents.map((ev) => ({
+            key: ev.key,
+            date: ev.date,
+            start_time: ev.start_time,
+            end_time: ev.end_time,
+            display_order: ev.display_order,
+            visible: ev.visible,
+          })),
+        },
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent'),
+      });
+
+      res.json({
+        events: sortAndNormalizeTimelineEvents(
+          (updated as { timeline_events?: unknown }).timeline_events
+        ),
+        updated_at: (updated as { timeline_updated_at?: string | null }).timeline_updated_at ?? nowIso,
+      });
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        res.status(400).json({
+          error: err.errors.map((issue) => issue.message).join('; '),
+        });
+        return;
+      }
       next(err);
     }
   }

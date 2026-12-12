@@ -27,7 +27,7 @@
 
   html {
     scroll-behavior: smooth;
-    scroll-padding-top: 5rem;
+    scroll-padding-top: 6rem;
   }
 
   body {
@@ -38,29 +38,36 @@
   }
 }
 
-.cyber-grid-bg {
-  background-image:
-    linear-gradient(to right, rgba(91, 61, 245, 0.08) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(200, 8, 88, 0.06) 1px, transparent 1px);
-  background-size: 48px 48px;
-}
-
-.dark .cyber-grid-bg {
-  background-image:
-    linear-gradient(to right, rgba(139, 117, 255, 0.1) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(225, 29, 109, 0.07) 1px, transparent 1px);
-}
-
 .glass-panel {
   background: rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(18px);
-  border: 1px solid rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  box-shadow: 0 8px 30px rgba(36, 21, 77, 0.08);
 }
 
 .dark .glass-panel {
-  background: rgba(17, 16, 27, 0.68);
-  backdrop-filter: blur(18px);
+  background: rgba(16, 14, 29, 0.74);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.42);
+}
+
+.glass-panel-elevated {
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow: 0 12px 38px rgba(36, 21, 77, 0.11);
+}
+
+.dark .glass-panel-elevated {
+  background: rgba(16, 14, 29, 0.82);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 14px 42px rgba(0, 0, 0, 0.52);
 }
 
 /* Isolated Admin Console styling (used exclusively inside /k3nsh1n routes) */

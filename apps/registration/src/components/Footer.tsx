@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Mail, MessageSquare } from 'lucide-react';
+import { Linkedin, Mail, MessageSquare } from 'lucide-react';
 import { HOST_COLLEGE_NAME, ORGANIZER_CONTACT_EMAIL } from '../lib/constants';
 import { useNavigationHelpers } from '../lib/navigation';
 import type { EventConfig } from '../lib/types';
@@ -8,13 +8,14 @@ export function Footer({ config }: { config?: EventConfig }) {
   const { handleSectionClick, handleRegisterClick } = useNavigationHelpers();
   const contactEmail = config?.contact_email?.trim() || ORGANIZER_CONTACT_EMAIL;
   const discordUrl = config?.discord_invite_url?.trim() || '';
+  const linkedinUrl = 'https://www.linkedin.com/company/cyra-community';
 
   return (
-    <footer className="relative z-20 border-t border-indigo-brand/15 bg-pale-sky/45 py-12 dark:border-dark-primary/20 dark:bg-dark-secondary/75">
+    <footer className="relative z-20 border-t border-indigo-brand/15 bg-white/45 py-12 backdrop-blur-xl dark:border-white/10 dark:bg-[#090814]/65">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-12">
           {/* Brand & Institutional Identity */}
-          <div className="lg:col-span-5">
+          <div className="lg:col-span-4">
             <div className="flex items-center gap-3">
               <img
                 src="/cyra_logo.jpeg"
@@ -52,7 +53,7 @@ export function Footer({ config }: { config?: EventConfig }) {
           </div>
 
           {/* Quick Links */}
-          <div className="lg:col-span-3">
+          <div className="lg:col-span-2">
             <h3 className="font-orbitron text-xs font-bold uppercase tracking-widest text-deep-violet dark:text-dark-text">
               Quick Links
             </h3>
@@ -122,7 +123,7 @@ export function Footer({ config }: { config?: EventConfig }) {
           </div>
 
           {/* Contact Information */}
-          <div className="lg:col-span-2">
+          <div className="lg:col-span-4">
             <h3 className="font-orbitron text-xs font-bold uppercase tracking-widest text-deep-violet dark:text-dark-text">
               Contact Information
             </h3>
@@ -130,7 +131,7 @@ export function Footer({ config }: { config?: EventConfig }) {
               <li>
                 <a
                   href={`mailto:${contactEmail}`}
-                  className="inline-flex items-center gap-1.5 break-all transition hover:text-raspberry focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 dark:hover:text-raspberry-rose"
+                  className="inline-flex items-center gap-2 whitespace-nowrap transition hover:text-raspberry focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 dark:hover:text-raspberry-rose"
                 >
                   <Mail className="h-3.5 w-3.5 shrink-0 text-raspberry dark:text-raspberry-rose" />
                   <span>{contactEmail}</span>
@@ -142,7 +143,7 @@ export function Footer({ config }: { config?: EventConfig }) {
                     href={discordUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 transition hover:text-raspberry focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 dark:hover:text-raspberry-rose"
+                    className="inline-flex items-center gap-2 transition hover:text-raspberry focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 dark:hover:text-raspberry-rose"
                   >
                     <MessageSquare className="h-3.5 w-3.5 shrink-0 text-raspberry dark:text-raspberry-rose" />
                     <span>Official Discord Server</span>
@@ -150,7 +151,7 @@ export function Footer({ config }: { config?: EventConfig }) {
                 ) : (
                   <Link
                     to="/contact"
-                    className="inline-flex items-center gap-1.5 transition hover:text-raspberry focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 dark:hover:text-raspberry-rose"
+                    className="inline-flex items-center gap-2 transition hover:text-raspberry focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 dark:hover:text-raspberry-rose"
                   >
                     <MessageSquare className="h-3.5 w-3.5 shrink-0 text-raspberry dark:text-raspberry-rose" />
                     <span>Discord Server (Contact Page)</span>
@@ -158,11 +159,22 @@ export function Footer({ config }: { config?: EventConfig }) {
                 )}
               </li>
               <li>
+                <a
+                  href={linkedinUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 transition hover:text-raspberry focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 dark:hover:text-raspberry-rose"
+                >
+                  <Linkedin className="h-3.5 w-3.5 shrink-0 text-raspberry dark:text-raspberry-rose" />
+                  <span>CyRA Community LinkedIn</span>
+                </a>
+              </li>
+              <li>
                 <Link
                   to="/contact"
-                  className="transition hover:text-raspberry focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 dark:hover:text-raspberry-rose"
+                  className="inline-flex items-center gap-2 transition hover:text-raspberry focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 dark:hover:text-raspberry-rose"
                 >
-                  Coordinators &amp; Contact Page →
+                  <span>Coordinators &amp; Contact Page →</span>
                 </Link>
               </li>
             </ul>

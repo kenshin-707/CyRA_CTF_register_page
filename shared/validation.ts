@@ -52,6 +52,12 @@ export function formatIndianPhoneForStorage(raw: string): string {
   return `+91${digits}`;
 }
 
+export const CYRA_FLAG_REGEX = /^CyRA\{[!-~]+\}$/;
+
+export function isValidCyraFlag(flag: string): boolean {
+  return CYRA_FLAG_REGEX.test(flag);
+}
+
 export function isValidTransactionId12(raw: string): boolean {
   return /^[0-9]{12}$/.test(raw.trim());
 }

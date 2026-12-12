@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import {
   Building2,
+  Calendar,
   CreditCard,
   Download,
   FolderLock,
@@ -32,6 +33,7 @@ const NAV_ITEMS = [
   { to: '/k3nsh1n/export', label: 'Credential CSV Export', icon: Download },
   { to: '/k3nsh1n/emails', label: 'Email Management', icon: Mail },
   { to: '/k3nsh1n/config', label: 'Event Configuration', icon: Sliders },
+  { to: '/k3nsh1n/timeline', label: 'Timeline Management', icon: Calendar },
   { to: '/k3nsh1n/settings', label: 'Admin Settings', icon: Settings },
 ] as const;
 
@@ -64,7 +66,7 @@ export function AdminShell({
   const regLabel = registrationState
     ? regIsOpen
       ? 'Registration: OPEN (Click to Close)'
-      : `${registrationState.status_label} (Click to Reopen)`
+      : 'Registration: CLOSED (Click to Reopen)'
     : null;
 
   const sidebarContent = (

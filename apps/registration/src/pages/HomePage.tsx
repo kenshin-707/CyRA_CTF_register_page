@@ -15,10 +15,14 @@ import { TimelineSection } from '../sections/TimelineSection';
 
 export function HomePage({
   config,
+  configLoading = false,
+  configError = null,
   stats,
   onActiveSectionChange,
 }: {
   config: EventConfig;
+  configLoading?: boolean;
+  configError?: string | null;
   stats: PublicRegistrationStats | null;
   onActiveSectionChange?: (sectionId: HomeSectionId) => void;
 }) {
@@ -128,7 +132,7 @@ export function HomePage({
         onSectionSelected={selectSectionProgrammatically}
       />
       <AboutSection config={config} />
-      <TimelineSection config={config} />
+      <TimelineSection config={config} loading={configLoading} error={configError} />
       <PrizesSection />
       <LogisticsSection config={config} />
     </div>

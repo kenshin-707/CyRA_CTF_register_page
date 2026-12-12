@@ -22,6 +22,26 @@ export type RegistrationClosureReason =
   | 'deadline_reached'
   | 'capacity_reached';
 
+export type TimelineEventKey =
+  | 'registration_opens'
+  | 'registration_closes'
+  | 'online_qualifiers_start'
+  | 'online_qualifiers_end'
+  | 'offline_finals'
+  | 'award_ceremony';
+
+export interface TimelineEventItem {
+  key: TimelineEventKey;
+  title: string;
+  date: string; // YYYY-MM-DD
+  start_time: string; // HH:MM or ''
+  end_time: string; // HH:MM or ''
+  badge: string;
+  description: string;
+  display_order: number;
+  visible: boolean;
+}
+
 export interface PublicRegistrationStats {
   registration_status: RegistrationClosureReason;
   status_label: string;
@@ -75,6 +95,8 @@ export interface EventConfig {
   staff_coordinator_name?: string | null;
   staff_coordinator_phone?: string | null;
   staff_coordinator_email?: string | null;
+  timeline_events?: TimelineEventItem[] | null;
+  timeline_updated_at?: string | null;
 }
 
 export interface ParticipantFormInput {

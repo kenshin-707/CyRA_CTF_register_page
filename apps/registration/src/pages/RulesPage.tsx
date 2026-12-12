@@ -93,9 +93,12 @@ export function RulesPage({ config }: { config: EventConfig }) {
           <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-deep-violet/70 dark:text-dark-lavender">
             Standard Flag Format
           </div>
-          <div className="mt-1 font-mono text-lg font-bold text-raspberry dark:text-raspberry-rose">
+          <div className="mt-1 font-mono text-base font-bold text-raspberry dark:text-raspberry-rose sm:text-lg">
             {flagFormat}
           </div>
+          <p className="mt-1 text-[11px] text-deep-violet/70 dark:text-dark-lavender/80">
+            Printable ASCII <code className="font-mono">!</code>–<code className="font-mono">~</code> only, case-sensitive, no spaces
+          </p>
         </div>
         <div className="glass-panel rounded-xl px-5 py-4">
           <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-deep-violet/70 dark:text-dark-lavender">
@@ -172,7 +175,7 @@ export function RulesPage({ config }: { config: EventConfig }) {
                   className="flex w-full items-center justify-between gap-4 px-6 py-4 text-left transition hover:bg-raspberry/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40"
                 >
                   <div className="flex flex-wrap items-center gap-2.5">
-                    <span className="rounded-full border border-indigo-brand/25 bg-pale-sky/70 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-indigo-brand dark:border-dark-primary/35 dark:bg-dark-bg/80 dark:text-dark-lavender">
+                    <span className="rounded-full border border-indigo-brand/25 bg-white/65 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-indigo-brand backdrop-blur-sm dark:border-white/15 dark:bg-white/5 dark:text-dark-lavender">
                       {item.category}
                     </span>
                     <span className="font-orbitron text-sm font-bold text-deep-violet dark:text-dark-text sm:text-base">
@@ -196,7 +199,7 @@ export function RulesPage({ config }: { config: EventConfig }) {
         </div>
       </section>
 
-      <div className="mt-10 flex flex-wrap items-center gap-6 rounded-2xl border border-indigo-brand/20 bg-pale-sky/40 px-6 py-4 text-sm dark:border-dark-primary/25 dark:bg-dark-secondary/70">
+      <div className="glass-panel mt-10 flex flex-wrap items-center gap-6 rounded-2xl px-6 py-4 text-sm">
         <span className="inline-flex items-center gap-2 text-deep-violet/85 dark:text-dark-lavender">
           <Scale className="h-4 w-4 text-raspberry dark:text-raspberry-rose" />
           Need policy details or organizer help?

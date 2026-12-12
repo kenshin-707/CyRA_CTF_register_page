@@ -7,7 +7,7 @@ export function AboutSection({ config }: { config?: EventConfig }) {
   const maxTeamSize = config?.max_team_size ?? 4;
   const maxFee = feePerParticipant * maxTeamSize;
   return (
-    <section id="about" className="relative z-20 scroll-mt-20 py-20">
+    <section id="about" className="relative z-20 scroll-mt-24 py-20">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="max-w-3xl">
           <p className="font-orbitron text-xs font-bold uppercase tracking-[0.26em] text-raspberry dark:text-raspberry-rose">
@@ -66,7 +66,7 @@ export function AboutSection({ config }: { config?: EventConfig }) {
         </div>
 
         <div className="mt-6 grid gap-6 md:grid-cols-2">
-          <div className="flex items-start gap-4 rounded-2xl border border-indigo-brand/20 bg-pale-sky/45 p-5 transition hover:border-raspberry/40 dark:border-dark-primary/25 dark:bg-dark-secondary/75 dark:hover:border-raspberry-bright/45">
+          <div className="glass-panel flex items-start gap-4 rounded-2xl p-5 transition hover:border-raspberry/40 dark:hover:border-raspberry-bright/45">
             <Award className="mt-0.5 h-6 w-6 shrink-0 text-raspberry dark:text-raspberry-rose" />
             <div>
               <h4 className="font-orbitron text-base font-bold text-deep-violet dark:text-dark-text">
@@ -78,7 +78,7 @@ export function AboutSection({ config }: { config?: EventConfig }) {
             </div>
           </div>
 
-            <div className="flex items-start gap-4 rounded-2xl border border-raspberry/25 bg-raspberry/5 p-5 transition hover:border-raspberry/45 dark:border-raspberry-bright/30 dark:bg-raspberry/10 dark:hover:border-raspberry-bright/55">
+          <div className="glass-panel flex items-start gap-4 rounded-2xl border-raspberry/25 p-5 transition hover:border-raspberry/45 dark:border-raspberry-bright/30 dark:hover:border-raspberry-bright/55">
             <div className="flex shrink-0 items-center gap-1">
               <Layers className="mt-0.5 h-6 w-6 text-indigo-brand dark:text-dark-primary" />
               <ShieldCheck className="mt-0.5 h-5 w-5 text-raspberry dark:text-raspberry-rose" />

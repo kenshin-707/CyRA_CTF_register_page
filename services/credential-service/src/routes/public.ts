@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
+import { getSupabaseAdmin } from '../config/supabase.js';
 import {
   HOST_COLLEGE_NAME,
   isHostCollegeName,
@@ -8,6 +9,7 @@ import {
   MAX_IMAGE_UPLOAD_BYTES,
   normalizeIndianPhoneToE164,
 } from '../lib/registrationValidation.js';
+import { sortAndNormalizeTimelineEvents } from '../lib/timelineConfig.js';
 import {
   checkRegistrationAvailability,
   finalizeTeamRegistration,
@@ -23,6 +25,36 @@ publicRouter.get('/stats', async (_req, res, next) => {
     const stats = await getPublicRegistrationStats();
     res.setHeader('Cache-Control', 'no-store');
     res.json(stats);
+  } catch (err) {
+    next(err);
+  }
+});
+
+publicRouter.get('/timeline', async (_req, res, next) => {
+  try {
+    const supabase = getSupabaseAdmin();
+    const { data: cfg, error } = await supabase
+      .from('event_config')
+      .select('award_venue, timeline_events, timeline_updated_at')
+      .limit(1)
+      .maybeSingle();
+
+    if (error && !/timeline_events|timeline_updated_at/i.test(error.message)) {
+      throw new Error(`Failed to fetch public timeline: ${error.message}`);
+    }
+
+    const row = (cfg as {
+      award_venue?: string;
+      timeline_events?: unknown;
+      timeline_updated_at?: string | null;
+    } | null) ?? null;
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      events: sortAndNormalizeTimelineEvents(row?.timeline_events),
+      award_venue: row?.award_venue?.trim() || 'Seminar Hall',
+      updated_at: row?.timeline_updated_at ?? null,
+    });
   } catch (err) {
     next(err);
   }

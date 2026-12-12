@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Calendar, Clock, MapPin } from 'lucide-react';
-import { TIMELINE_EVENTS } from '../lib/constants';
+import { AlertTriangle, Calendar, Clock, Loader2 } from 'lucide-react';
+import {
+  formatTimelineEventTimeLabel,
+  sortAndNormalizeTimelineEvents,
+} from '../lib/constants';
 import type { EventConfig } from '../lib/types';
 
 interface CountdownParts {
@@ -23,7 +26,15 @@ function getCountdown(targetIso: string): CountdownParts {
   return { days, hours, minutes, seconds, expired: false };
 }
 
-export function TimelineSection({ config }: { config: EventConfig }) {
+export function TimelineSection({
+  config,
+  loading = false,
+  error = null,
+}: {
+  config: EventConfig;
+  loading?: boolean;
+  error?: string | null;
+}) {
   const [countdown, setCountdown] = useState<CountdownParts>(() =>
     getCountdown(config.registration_closes_at)
   );
@@ -43,10 +54,14 @@ export function TimelineSection({ config }: { config: EventConfig }) {
     { label: 'Seconds', value: countdown.seconds },
   ];
 
+  const visibleEvents = sortAndNormalizeTimelineEvents(config.timeline_events).filter(
+    (ev) => ev.visible
+  );
+
   return (
     <section
       id="timeline"
-      className="relative z-20 scroll-mt-20 border-y border-indigo-brand/15 bg-pale-sky/30 py-20 dark:border-dark-primary/20 dark:bg-dark-secondary/45"
+      className="relative z-20 scroll-mt-24 border-y border-indigo-brand/15 bg-white/10 py-20 backdrop-blur-[2px] dark:border-white/10 dark:bg-[#090814]/20"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col justify-between gap-8 lg:flex-row lg:items-end">
@@ -58,22 +73,22 @@ export function TimelineSection({ config }: { config: EventConfig }) {
               Event Timeline
             </h2>
             <p className="mt-2 text-sm text-deep-violet/80 dark:text-dark-lavender sm:text-base">
-              All dates are in January 2027 (IST). Award ceremony venue:{' '}
+              All times in IST. Award ceremony venue:{' '}
               <strong className="text-raspberry dark:text-raspberry-rose">{config.award_venue}</strong>.
             </p>
           </div>
 
           {/* Registration Countdown */}
-          <div className="glass-panel rounded-2xl p-5 transition hover:border-raspberry/45 hover:shadow-raspberry-glow dark:hover:border-raspberry-bright/45">
+          <div className="glass-panel-elevated rounded-2xl p-5 transition hover:border-raspberry/45 hover:shadow-raspberry-glow dark:hover:border-raspberry-bright/45">
             <div className="flex items-center gap-2 font-orbitron text-xs font-bold uppercase tracking-widest text-raspberry dark:text-raspberry-rose">
               <Clock className="h-4 w-4" />
-              {countdown.expired ? 'Registration Closed' : 'Registration Closes · Jan 5, 2027'}
+              {countdown.expired ? 'CLOSED' : 'Registration Closes · Jan 5, 2027'}
             </div>
             <div className="mt-3 grid grid-cols-4 gap-2.5 sm:gap-3">
               {blocks.map((b) => (
                 <div
                   key={b.label}
-                  className="rounded-xl border border-indigo-brand/20 bg-white/85 px-3 py-2 text-center dark:border-dark-primary/30 dark:bg-dark-bg/85"
+                  className="rounded-xl border border-white/60 bg-white/55 px-3 py-2 text-center backdrop-blur-sm dark:border-white/12 dark:bg-white/[0.05]"
                 >
                   <div className="font-orbitron text-xl font-black text-deep-violet dark:text-dark-text sm:text-2xl">
                     {String(b.value).padStart(2, '0')}
@@ -87,55 +102,83 @@ export function TimelineSection({ config }: { config: EventConfig }) {
           </div>
         </div>
 
-        {/* Visual Event Timeline */}
-        <div className="relative mt-12">
-          <div
-            aria-hidden="true"
-            className="absolute bottom-4 left-5 top-4 hidden w-0.5 bg-gradient-to-b from-indigo-brand via-raspberry to-sakura-pink sm:block"
-          />
-
-          <div className="space-y-6">
-            {TIMELINE_EVENTS.map((ev, index) => (
-              <div key={ev.title} className="group relative sm:pl-14">
-                <div
-                  aria-hidden="true"
-                  className="absolute left-3 top-6 hidden h-4 w-4 rounded-full border-2 border-white bg-indigo-brand shadow-cyber-glow transition group-hover:bg-raspberry group-hover:shadow-raspberry-glow dark:border-dark-bg dark:bg-raspberry-bright sm:block"
-                />
-
-                <div className="glass-panel rounded-2xl p-6 transition hover:border-raspberry/50 hover:shadow-raspberry-glow dark:hover:border-raspberry-bright/50 dark:hover:shadow-raspberry-dark-glow">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-raspberry/25 bg-raspberry/10 px-3 py-1 font-mono text-xs font-semibold text-raspberry dark:border-raspberry-bright/35 dark:bg-raspberry/20 dark:text-raspberry-rose">
-                      <span>0{index + 1}</span>
-                      <span>·</span>
-                      <span>
-                        {ev.title === 'Award ceremony'
-                          ? `Venue: ${config.award_venue}`
-                          : ev.badge}
-                      </span>
-                    </span>
-                    <div className="flex items-center gap-2 font-orbitron text-xs font-bold text-deep-violet dark:text-dark-lavender">
-                      <Calendar className="h-4 w-4 text-raspberry dark:text-raspberry-rose" />
-                      {ev.timeLabel}
-                    </div>
-                  </div>
-
-                  <h3 className="mt-3 font-orbitron text-xl font-bold text-deep-violet dark:text-dark-text">
-                    {ev.title}
-                  </h3>
-                  <p className="mt-1.5 text-sm leading-relaxed text-deep-violet/80 dark:text-dark-lavender">
-                    {ev.description}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="mt-6 flex items-center gap-3 rounded-xl border border-raspberry/30 bg-white/85 px-5 py-3.5 text-sm font-medium text-deep-violet dark:border-raspberry-bright/35 dark:bg-dark-bg/85 dark:text-dark-text">
-            <MapPin className="h-5 w-5 text-raspberry dark:text-raspberry-rose" />
+        {error && (
+          <div className="glass-panel mt-6 flex items-center gap-2.5 rounded-xl border-amber-500/35 px-4 py-3 text-xs text-amber-800 dark:text-amber-200">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
             <span>
-              Award ceremony venue: <strong className="text-raspberry dark:text-raspberry-rose">{config.award_venue}</strong> · January 23, 2027, 6 PM – 7 PM
+              Live schedule sync is temporarily unavailable ({error}). Displaying standard schedule defaults.
             </span>
           </div>
+        )}
+
+        {/* Aligned Visual Event Timeline (Mobile & Desktop) */}
+        <div className="mt-12">
+          {loading ? (
+            <div className="glass-panel flex items-center justify-center gap-2.5 rounded-2xl py-12 text-sm text-deep-violet/80 dark:text-dark-lavender">
+              <Loader2 className="h-4 w-4 animate-spin text-raspberry dark:text-raspberry-rose" />
+              <span>Loading event timeline...</span>
+            </div>
+          ) : visibleEvents.length === 0 ? (
+            <div className="glass-panel rounded-2xl p-6 text-center text-sm text-deep-violet/75 dark:text-dark-lavender">
+              Timeline milestones will be announced shortly.
+            </div>
+          ) : (
+            <div>
+              {visibleEvents.map((ev, index) => {
+                const isFirst = index === 0;
+                const isLast = index === visibleEvents.length - 1;
+                return (
+                  <div key={ev.key} className="group flex items-stretch gap-3.5 sm:gap-5">
+                    {/* Vertical Connecting Rail & Marker — starts at marker 1 and ends at final marker */}
+                    <div className="flex w-5 shrink-0 flex-col items-center" aria-hidden="true">
+                      <div
+                        className={`h-7 w-0.5 ${
+                          isFirst
+                            ? 'bg-transparent'
+                            : 'bg-gradient-to-b from-indigo-brand/65 to-raspberry/80 dark:from-dark-primary/65 dark:to-raspberry-bright/80'
+                        }`}
+                      />
+                      <div className="relative z-10 h-4 w-4 shrink-0 rounded-full border-2 border-white bg-indigo-brand shadow-cyber-glow transition group-hover:scale-110 group-hover:bg-raspberry group-hover:shadow-raspberry-glow dark:border-[#090814] dark:bg-raspberry-bright" />
+                      <div
+                        className={`w-0.5 flex-1 ${
+                          isLast
+                            ? 'bg-transparent'
+                            : 'bg-gradient-to-b from-raspberry/80 via-indigo-brand/65 to-sakura-pink/80 dark:from-raspberry-bright/80 dark:via-dark-primary/65 dark:to-sakura-pink/80'
+                        }`}
+                      />
+                    </div>
+
+                    <div className={`min-w-0 flex-1 ${isLast ? '' : 'pb-6'}`}>
+                      <div className="glass-panel rounded-2xl p-5 transition hover:border-raspberry/50 hover:shadow-raspberry-glow dark:hover:border-raspberry-bright/50 dark:hover:shadow-raspberry-dark-glow sm:p-6">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-raspberry/25 bg-raspberry/10 px-3 py-1 font-mono text-xs font-semibold text-raspberry backdrop-blur-sm dark:border-raspberry-bright/35 dark:bg-raspberry/20 dark:text-raspberry-rose">
+                            <span>{String(index + 1).padStart(2, '0')}</span>
+                            <span>·</span>
+                            <span>
+                              {ev.key === 'award_ceremony'
+                                ? `Venue: ${config.award_venue}`
+                                : ev.badge || ev.title}
+                            </span>
+                          </span>
+                          <div className="flex items-center gap-2 font-orbitron text-xs font-bold text-deep-violet dark:text-dark-lavender">
+                            <Calendar className="h-4 w-4 shrink-0 text-raspberry dark:text-raspberry-rose" />
+                            <span>{formatTimelineEventTimeLabel(ev)}</span>
+                          </div>
+                        </div>
+
+                        <h3 className="mt-3 font-orbitron text-xl font-bold text-deep-violet dark:text-dark-text">
+                          {ev.title}
+                        </h3>
+                        <p className="mt-1.5 text-sm leading-relaxed text-deep-violet/80 dark:text-dark-lavender">
+                          {ev.description}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </section>

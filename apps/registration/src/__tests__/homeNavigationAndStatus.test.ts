@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_EVENT_CONFIG,
+  DEFAULT_TIMELINE_EVENTS,
+  formatTimelineEventTimeLabel,
+  sortAndNormalizeTimelineEvents,
   STATIC_RULES_AND_FAQ,
-  TIMELINE_EVENTS,
 } from '../lib/constants';
 import { HOME_SECTIONS, isHomeSectionId } from '../lib/navigation';
 import type { PublicRegistrationStats } from '../lib/types';
+import { isValidCyraFlag } from '../registration/validation';
 import {
   getHeroRegistrationSummary,
   LIVE_STATS_THRESHOLD,
@@ -14,7 +17,7 @@ import {
 function makeStats(overrides: Partial<PublicRegistrationStats>): PublicRegistrationStats {
   return {
     registration_status: 'open',
-    status_label: 'Registration Open',
+    status_label: 'OPEN',
     closure_reason: 'open',
     closed_at: null,
     show_counts: true,
@@ -38,7 +41,8 @@ describe('hero registration visibility, centralized closure, and static rules', 
 
     const unloaded = getHeroRegistrationSummary(DEFAULT_EVENT_CONFIG, null);
     expect(unloaded.showLiveStats).toBe(false);
-    expect(unloaded.statusBadge).toBe('STATUS: ENLISTING');
+    expect(unloaded.statusBadge).toBe('STATUS: OPEN');
+    expect(unloaded.statusLabel).toBe('OPEN');
 
     const belowThreshold = getHeroRegistrationSummary(
       DEFAULT_EVENT_CONFIG,
@@ -50,6 +54,7 @@ describe('hero registration visibility, centralized closure, and static rules', 
     );
     expect(belowThreshold.showLiveStats).toBe(false);
     expect(belowThreshold.showCounts).toBe(true);
+    expect(belowThreshold.statusBadge).toBe('STATUS: OPEN');
 
     const atThreshold = getHeroRegistrationSummary(
       DEFAULT_EVENT_CONFIG,
@@ -65,14 +70,15 @@ describe('hero registration visibility, centralized closure, and static rules', 
     expect(atThreshold.remainingParticipants).toBe(1900);
     expect(atThreshold.capacityPercent).toBe(5);
     expect(atThreshold.isClosed).toBe(false);
+    expect(atThreshold.statusBadge).toBe('STATUS: OPEN');
   });
 
-  it('handles manual closure (no counts), deadline closure (with counts), and capacity closure (with counts)', () => {
+  it('standardizes public closure status to CLOSED across manual, deadline, and capacity closures', () => {
     const manualClosed = getHeroRegistrationSummary(
       DEFAULT_EVENT_CONFIG,
       makeStats({
         registration_status: 'manual_closed',
-        status_label: 'Registration Closed',
+        status_label: 'CLOSED',
         closure_reason: 'manual_closed',
         show_counts: false,
         total_teams: null,
@@ -84,13 +90,14 @@ describe('hero registration visibility, centralized closure, and static rules', 
     expect(manualClosed.isClosed).toBe(true);
     expect(manualClosed.showCounts).toBe(false);
     expect(manualClosed.showLiveStats).toBe(false);
-    expect(manualClosed.statusLabel).toBe('Registration Closed');
+    expect(manualClosed.statusLabel).toBe('CLOSED');
+    expect(manualClosed.statusBadge).toBe('STATUS: CLOSED');
 
     const deadlineClosed = getHeroRegistrationSummary(
       DEFAULT_EVENT_CONFIG,
       makeStats({
         registration_status: 'deadline_reached',
-        status_label: 'Registration Closed – Deadline Reached',
+        status_label: 'CLOSED',
         closure_reason: 'deadline_reached',
         show_counts: true,
         total_teams: 50,
@@ -102,13 +109,14 @@ describe('hero registration visibility, centralized closure, and static rules', 
     expect(deadlineClosed.isClosed).toBe(true);
     expect(deadlineClosed.showCounts).toBe(true);
     expect(deadlineClosed.showLiveStats).toBe(true);
-    expect(deadlineClosed.statusLabel).toBe('Registration Closed – Deadline Reached');
+    expect(deadlineClosed.statusLabel).toBe('CLOSED');
+    expect(deadlineClosed.statusBadge).toBe('STATUS: CLOSED');
 
     const atCapacity = getHeroRegistrationSummary(
       DEFAULT_EVENT_CONFIG,
       makeStats({
         registration_status: 'capacity_reached',
-        status_label: 'Registration Closed – Capacity Reached',
+        status_label: 'CLOSED',
         closure_reason: 'capacity_reached',
         show_counts: true,
         total_teams: 650,
@@ -123,7 +131,8 @@ describe('hero registration visibility, centralized closure, and static rules', 
     expect(atCapacity.remainingParticipants).toBe(0);
     expect(atCapacity.capacityPercent).toBe(100);
     expect(atCapacity.isClosed).toBe(true);
-    expect(atCapacity.statusBadge).toBe('STATUS: FULL (2,000+ CAP)');
+    expect(atCapacity.statusLabel).toBe('CLOSED');
+    expect(atCapacity.statusBadge).toBe('STATUS: CLOSED');
   });
 
   it('uses Home rather than Hero as the top homepage section identifier', () => {
@@ -136,9 +145,13 @@ describe('hero registration visibility, centralized closure, and static rules', 
     expect(isHomeSectionId('hero')).toBe(false);
   });
 
-  it('configures Seminar Hall venue, updated timeline domains/dates, and static rules/FAQ defaults', () => {
+  it('configures Seminar Hall venue, chronological 6-milestone timeline, updated flag format, and static rules defaults', () => {
     expect(DEFAULT_EVENT_CONFIG.award_venue).toBe('Seminar Hall');
-    expect(STATIC_RULES_AND_FAQ.flag_format).toBe('CyRA{...}');
+    expect(STATIC_RULES_AND_FAQ.flag_format).toBe('CyRA{^[!-~]+$}');
+    expect(isValidCyraFlag('CyRA{sakura_2027!}')).toBe(true);
+    expect(isValidCyraFlag('CyRA{has space}')).toBe(false);
+    expect(isValidCyraFlag('CyRA{}')).toBe(false);
+    expect(isValidCyraFlag('cyra{abc}')).toBe(false);
     expect(STATIC_RULES_AND_FAQ.general_rules.length).toBeGreaterThan(0);
     expect(STATIC_RULES_AND_FAQ.registration_team_rules.length).toBeGreaterThan(0);
     expect(STATIC_RULES_AND_FAQ.round1_rules.length).toBeGreaterThan(0);
@@ -146,13 +159,28 @@ describe('hero registration visibility, centralized closure, and static rules', 
     expect(STATIC_RULES_AND_FAQ.scoring_tiebreaking_rules.length).toBeGreaterThan(0);
     expect(STATIC_RULES_AND_FAQ.faq_items.length).toBeGreaterThan(0);
 
-    const [regCloses, qualifiers, finals, ceremony] = TIMELINE_EVENTS;
-    expect(regCloses.timeLabel).toContain('January 5, 2027');
-    expect(qualifiers.description).toContain('Threat Intel');
-    expect(finals.timeLabel).toContain('January 23, 2027');
+    expect(DEFAULT_TIMELINE_EVENTS).toHaveLength(6);
+    const [regOpens, regCloses, qualStart, qualEnd, finals, ceremony] = DEFAULT_TIMELINE_EVENTS;
+    expect(formatTimelineEventTimeLabel(regOpens)).toBe('15 December 2026');
+    expect(formatTimelineEventTimeLabel(regCloses)).toContain('5 January 2027');
+    expect(qualStart.description).toContain('Threat Intel');
+    expect(qualEnd.date).toBe('2027-01-10');
+    expect(formatTimelineEventTimeLabel(finals)).toContain('23 January 2027');
     expect(finals.description).not.toContain('Sree Sakthi');
     expect(ceremony.badge).toBe('Venue: Seminar Hall');
     expect(ceremony.description).toContain('Prize Pool');
     expect(ceremony.description).not.toMatch(/₹/);
+    expect(
+      DEFAULT_TIMELINE_EVENTS.filter((ev) => ev.key === 'award_ceremony')
+    ).toHaveLength(1);
+
+    // Custom display ordering and visibility filtering work cleanly
+    const reordered = sortAndNormalizeTimelineEvents([
+      { ...ceremony, display_order: 1, visible: false },
+      { ...regOpens, display_order: 2, date: '2026-12-20' },
+    ]);
+    expect(reordered[0].key).toBe('award_ceremony');
+    expect(reordered[0].visible).toBe(false);
+    expect(reordered[1].date).toBe('2026-12-20');
   });
 });
