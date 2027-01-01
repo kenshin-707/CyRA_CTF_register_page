@@ -1,3 +1,4 @@
+import { freshSchema } from '../../registration/pdfMode';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ChevronLeft,
@@ -137,7 +138,7 @@ export function RegistrationsModule({
         <div>
           <h2 className="font-orbitron text-xl font-bold text-white">Team Registrations</h2>
           <p className="text-xs text-[#BCAEFF]">
-            Server-paginated team directory ({total} team(s)). Click any team to inspect members, IDs, payment proof, and confirm payment.
+            Server-paginated team directory ({total} team(s)). {freshSchema ? 'Select a team to inspect its roster and payment status.' : 'Click any team to inspect members, IDs, payment proof, and confirm payment.'}
           </p>
         </div>
 
@@ -254,7 +255,7 @@ export function RegistrationsModule({
                     {team.team_size} · <strong>₹{team.expected_amount_inr}</strong>
                   </td>
                   <td className="p-3.5 font-mono text-[11px] text-[#BCAEFF]">
-                    {new Date(team.created_at).toLocaleDateString()}
+                    {new Date(team.created_at).toLocaleDateString('en-IN', {timeZone:'Asia/Kolkata'})}
                   </td>
                   <td className="p-3.5">
                     <StatusBadge status={team.registration_status} />
@@ -272,7 +273,7 @@ export function RegistrationsModule({
                         <Eye className="h-3.5 w-3.5" />
                         Open Team
                       </button>
-                      <button
+                      {!freshSchema && (<button
                         type="button"
                         disabled={busyId === team.id}
                         onClick={() => void handleRemoveTeam(team)}
@@ -280,7 +281,7 @@ export function RegistrationsModule({
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         Remove
-                      </button>
+                      </button>)}
                     </div>
                   </td>
                 </tr>

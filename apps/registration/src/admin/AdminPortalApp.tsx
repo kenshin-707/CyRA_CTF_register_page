@@ -7,18 +7,17 @@ import type {
   PublicRegistrationStats,
   TeamRecord,
 } from '../lib/types';
-import { isSupabaseConfigured } from '../lib/supabase';
+import { refreshAdminSession } from './services/adminHttp';
 import { AdminShell } from './components/AdminShell';
 import { LoginPage } from './components/LoginPage';
 import { AdminSettingsModule } from './modules/AdminSettingsModule';
 import { CategoryTeamsModule } from './modules/CategoryTeamsModule';
 import { CredentialExportModule } from './modules/CredentialExportModule';
 import { CredentialsModule } from './modules/CredentialsModule';
-import { DocumentsModule } from './modules/DocumentsModule';
+import { PdfOrders } from './modules/PdfOrders';
 import { EmailDeliveryModule } from './modules/EmailDeliveryModule';
 import { EventConfigModule } from './modules/EventConfigModule';
 import { OverviewModule } from './modules/OverviewModule';
-import { PaymentsModule } from './modules/PaymentsModule';
 import { RegistrationsModule } from './modules/RegistrationsModule';
 import { TimelineConfigModule } from './modules/TimelineConfigModule';
 import {
@@ -30,7 +29,9 @@ import {
 export function AdminPortalApp() {
   const navigate = useNavigate();
   const [admin, setAdmin] = useState<AdminUserRecord | null>(null);
-  const [checkingSession, setCheckingSession] = useState(isSupabaseConfigured);
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [sessionError, setSessionError] = useState('');
+  const [attempt, setAttempt] = useState(0);
 
   const [summary, setSummary] = useState<AdminDashboardSummary | null>(null);
   const [recentTeams, setRecentTeams] = useState<TeamRecord[]>([]);
@@ -78,27 +79,96 @@ export function AdminPortalApp() {
   }, [notify]);
 
   useEffect(() => {
-    if (!isSupabaseConfigured) {
-      setCheckingSession(false);
-      return;
-    }
-    let cancelled = false;
-    (async () => {
+    let stopped = false;
+    const check = async () => {
       try {
         const profile = await getCurrentAdminProfile();
-        if (!cancelled && profile) {
+        if (!stopped) {
           setAdmin(profile);
+          setSessionError('');
         }
-      } catch {
-        // Ignore unauthenticated session check
+      } catch (error) {
+        if (!stopped)
+          setSessionError(error instanceof Error ? error.message : 'Unable to verify session.');
       } finally {
-        if (!cancelled) setCheckingSession(false);
+        if (!stopped) setCheckingSession(false);
       }
-    })();
-    return () => {
-      cancelled = true;
     };
-  }, []);
+    const timer = window.setTimeout(check, 0);
+    const channel =
+      typeof BroadcastChannel === 'function' ? new BroadcastChannel('cyra-admin') : null;
+    if (channel) channel.onmessage = () => window.location.reload();
+    const expired = (event: Event) => {
+      setAdmin(null);
+      setSummary(null);
+      setRecentTeams([]);
+      setRegistrationState(null);
+      setSessionError((event as CustomEvent<string>).detail);
+    };
+    window.addEventListener('cyra-expired', expired);
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+      channel?.close();
+      window.removeEventListener('cyra-expired', expired);
+    };
+  }, [attempt]);
+
+  useEffect(() => {
+    if (!admin) return;
+    const visible = () => {
+      if (!document.hidden)
+        void refreshAdminSession()
+          .then((next) => {
+            if (next.id !== admin.id || next.role !== admin.role) window.location.reload();
+          })
+          .catch((error) => notify('err', error.message));
+    };
+    const restored = (event: PageTransitionEvent) => {
+      if (event.persisted) window.location.reload();
+    };
+    window.addEventListener('pageshow', restored);
+    document.addEventListener('visibilitychange', visible);
+    return () => {
+      document.removeEventListener('visibilitychange', visible);
+      window.removeEventListener('pageshow', restored);
+    };
+  }, [admin, notify]);
+
+  useEffect(() => {
+    if (!admin) return;
+    const reload = () => void loadData();
+    const channel =
+      typeof BroadcastChannel === 'function' ? new BroadcastChannel('cyra-schedule') : null;
+    if (channel) channel.onmessage = reload;
+    window.addEventListener('cyra-schedule', reload);
+    return () => {
+      channel?.close();
+      window.removeEventListener('cyra-schedule', reload);
+    };
+  }, [admin, loadData]);
+
+  // Recheck the server decision at the next window boundary without polling the dashboard.
+  const opening = registrationState?.schedule?.registration_opens_at;
+  const deadline = registrationState?.schedule?.registration_closes_at;
+  useEffect(() => {
+    if (!admin) return;
+    let timer: number;
+    function arm() {
+      const now = Date.now();
+      const next = [Date.parse(opening || ''), Date.parse(deadline || '') + 1].find((t) => t > now);
+      if (next)
+        timer = window.setTimeout(
+          () => {
+            if (Date.now() >= next) void loadData();
+            arm();
+          },
+          Math.min(2147483647, next - now),
+        );
+    }
+    arm();
+    return () => clearTimeout(timer);
+  }, [admin, opening, deadline, loadData]);
 
   const handleToggleRegistration = useCallback(async () => {
     if (!registrationState) return;
@@ -107,10 +177,7 @@ export function AdminPortalApp() {
     try {
       const updated = await toggleRegistrationOpen(nextOpen);
       setRegistrationState(updated.registration_state);
-      notify(
-        'ok',
-        `Public registration updated: ${updated.registration_state.status_label}.`
-      );
+      notify('ok', `Public registration updated: ${updated.registration_state.status_label}.`);
     } catch (err) {
       notify('err', err instanceof Error ? err.message : 'Unable to toggle registration');
     } finally {
@@ -134,14 +201,37 @@ export function AdminPortalApp() {
 
   if (!admin) {
     return (
-      <LoginPage
-        onAuthenticated={(authenticatedAdmin) => {
-          setAdmin(authenticatedAdmin);
-          if (window.location.pathname === '/k3nsh1n' || window.location.pathname === '/k3nsh1n/') {
-            navigate('/k3nsh1n/dashboard', { replace: true });
-          }
-        }}
-      />
+      <>
+        {sessionError && (
+          <div
+            className="fixed inset-x-0 top-0 z-50 bg-slate-900 p-4 text-center text-sm text-rose-200"
+            role="alert"
+          >
+            {sessionError}{' '}
+            <button
+              className="underline"
+              onClick={() => {
+                setCheckingSession(true);
+                setAttempt((n) => n + 1);
+              }}
+            >
+              Retry session check
+            </button>
+          </div>
+        )}
+        <LoginPage
+          onAuthenticated={(authenticatedAdmin) => {
+            setSessionError('');
+            setAdmin(authenticatedAdmin);
+            if (
+              window.location.pathname === '/k3nsh1n' ||
+              window.location.pathname === '/k3nsh1n/'
+            ) {
+              navigate('/k3nsh1n/dashboard', { replace: true });
+            }
+          }}
+        />
+      </>
     );
   }
 
@@ -218,13 +308,13 @@ export function AdminPortalApp() {
         <Route
           path="payments"
           element={
-            <PaymentsModule refreshKey={refreshKey} onReload={loadData} onNotice={notify} />
+            admin.role === 'reviewer' ? <p>Administrator access required.</p> : <PdfOrders />
           }
         />
         <Route
           path="documents"
           element={
-            <DocumentsModule refreshKey={refreshKey} onReload={loadData} onNotice={notify} />
+            admin.role === 'reviewer' ? <p>Administrator access required.</p> : <PdfOrders />
           }
         />
         <Route
@@ -237,7 +327,7 @@ export function AdminPortalApp() {
         <Route
           path="emails"
           element={
-            <EmailDeliveryModule refreshKey={refreshKey} onReload={loadData} onNotice={notify} />
+            <EmailDeliveryModule canManage={admin.role !== 'reviewer'} refreshKey={refreshKey} onReload={loadData} onNotice={notify} />
           }
         />
         <Route path="config" element={<EventConfigModule onNotice={notify} />} />

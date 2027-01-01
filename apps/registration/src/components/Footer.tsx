@@ -1,4 +1,5 @@
-import { Link } from 'react-router-dom';
+import {labels} from '../lib/schedule';
+import { Link, useLocation } from 'react-router-dom';
 import { Linkedin, Mail, MessageSquare } from 'lucide-react';
 import { HOST_COLLEGE_NAME, ORGANIZER_CONTACT_EMAIL } from '../lib/constants';
 import { useNavigationHelpers } from '../lib/navigation';
@@ -6,6 +7,9 @@ import type { EventConfig } from '../lib/types';
 
 export function Footer({ config }: { config?: EventConfig }) {
   const { handleSectionClick, handleRegisterClick } = useNavigationHelpers();
+  const legalLink = /^\/(register|checkout)\/*$/i.test(useLocation().pathname)
+    ? { target: '_blank', rel: 'noopener noreferrer', title: 'Opens in a new tab' }
+    : {};
   const contactEmail = config?.contact_email?.trim() || ORGANIZER_CONTACT_EMAIL;
   const discordUrl = config?.discord_invite_url?.trim() || '';
   const linkedinUrl = 'https://www.linkedin.com/company/cyra-community';
@@ -24,7 +28,7 @@ export function Footer({ config }: { config?: EventConfig }) {
               />
               <div>
                 <div className="font-orbitron text-lg font-extrabold text-deep-violet dark:text-dark-text">
-                  CyRA CTF 1.0 — 2027
+                  CyRA CTF 1.0 — {labels(config).month}
                 </div>
                 <p className="font-orbitron text-[11px] font-bold uppercase tracking-[0.22em] text-raspberry dark:text-raspberry-rose">
                   ENTER. EXPLOIT. CONQUER.
@@ -186,28 +190,27 @@ export function Footer({ config }: { config?: EventConfig }) {
               Legal
             </h3>
             <ul className="mt-3.5 space-y-2 text-sm text-deep-violet/80 dark:text-dark-lavender">
-              <li>
-                <Link
-                  to="/terms"
-                  className="transition hover:text-raspberry focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 dark:hover:text-raspberry-rose"
-                >
-                  Terms &amp; Conditions
-                </Link>
-              </li>
-              <li>
-                <Link
-                  to="/privacy"
-                  className="transition hover:text-raspberry focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 dark:hover:text-raspberry-rose"
-                >
-                  Privacy Policy
-                </Link>
-              </li>
+              {[
+                ['/terms', 'Terms and Conditions'],
+                ['/privacy', 'Privacy Policy'],
+                ['/refund-policy', 'Refund Policy'],
+              ].map(([to, title]) => (
+                <li key={to}>
+                  <Link
+                    to={to}
+                    {...legalLink}
+                    className="transition hover:text-raspberry focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 dark:hover:text-raspberry-rose"
+                  >
+                    {title}
+                  </Link>
+                </li>
+              ))}
             </ul>
           </div>
         </div>
 
         <div className="mt-10 flex flex-col items-start justify-between gap-2 border-t border-indigo-brand/15 pt-6 text-xs text-deep-violet/70 dark:border-dark-primary/20 dark:text-dark-lavender/80 sm:flex-row sm:items-center">
-          <span>© 2027 CyRA Community. All Rights Reserved.</span>
+          <span>© CyRA Community. All Rights Reserved.</span>
           <span>
             Department of Cyber Security and AI &amp; ML · {HOST_COLLEGE_NAME}
           </span>

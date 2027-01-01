@@ -19,17 +19,3 @@ export function getSupabaseAdmin(): SupabaseClient {
   }
   return adminClient;
 }
-
-/**
- * Creates a stateless auth-only Supabase client using the anon key for
- * step-up password verification without mutating any persistent session.
- */
-export function createEphemeralAuthClient(): SupabaseClient {
-  const env = getEnv();
-  return createClient(env.supabaseUrl, env.supabaseAnonKey, {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-    },
-  });
-}

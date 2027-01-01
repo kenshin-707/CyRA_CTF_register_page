@@ -1,6 +1,6 @@
 import type { EventConfig, TimelineEventItem, TimelineEventKey } from './types';
 
-export const FEE_PER_PARTICIPANT_INR = 250;
+export const FEE_PER_PARTICIPANT_INR = 200;
 export const MIN_TEAM_SIZE = 1;
 export const MAX_TEAM_SIZE = 4;
 export const MAX_PARTICIPANT_CAPACITY = 2000;
@@ -23,24 +23,24 @@ export function calculateRegistrationFee(participantCount: number): number {
 }
 
 export const DEFAULT_EVENT_CONFIG: EventConfig = {
-  id: 'default-2027',
+  id: 'default',
   event_name: 'CyRA CTF 1.0',
-  event_year: 2027,
-  registration_open: true,
-  registration_closes_at: '2027-01-05T23:59:59+05:30',
-  qualifiers_start_at: '2027-01-09T18:00:00+05:30',
-  qualifiers_end_at: '2027-01-10T18:00:00+05:30',
-  finals_start_at: '2027-01-23T10:00:00+05:30',
-  finals_end_at: '2027-01-23T18:00:00+05:30',
-  award_ceremony_start_at: '2027-01-23T18:00:00+05:30',
-  award_ceremony_end_at: '2027-01-23T19:00:00+05:30',
+  event_year: 0,
+  registration_open: false,
+  registration_closes_at: '',
+  qualifiers_start_at: '',
+  qualifiers_end_at: '',
+  finals_start_at: '',
+  finals_end_at: '',
+  award_ceremony_start_at: '',
+  award_ceremony_end_at: '',
   award_venue: 'Seminar Hall',
   min_team_size: 1,
   max_team_size: 4,
-  fee_per_participant_inr: 250,
+  fee_per_participant_inr: FEE_PER_PARTICIPANT_INR,
   payment_qr_path: '/payment_qr.jpeg',
   payment_upi_id: 'cyra-ctf@upi',
-  payment_instructions: 'Scan payment_qr.jpeg, pay ₹250 per participant, and upload your transaction ID and screenshot.',
+  payment_instructions: 'Review the full team fee at checkout.',
   ctf_platform_url: null,
   contact_email: ORGANIZER_CONTACT_EMAIL,
   contact_phone: ORGANIZER_CONTACT_PHONE,
@@ -54,7 +54,7 @@ export const DEFAULT_EVENT_CONFIG: EventConfig = {
   staff_coordinator_name: 'Staff Coordinator (Update in Admin)',
   staff_coordinator_phone: '',
   staff_coordinator_email: '',
-  closure_reason: 'open',
+  closure_reason: 'manual_closed',
   closed_at: null,
   outgoing_emails_enabled: false,
   timeline_events: null,
@@ -86,14 +86,14 @@ export const STATIC_RULES_AND_FAQ = {
     'Flags must strictly follow the official competition format CyRA{^[!-~]+$} (regex ^CyRA\\{[!-~]+\\}$, starting with CyRA{, ending with }, containing at least one printable ASCII character from ! through ~, case-sensitive, with no spaces or control characters).',
   ],
   round1_rules: [
-    'Round 1 runs online for 24 hours (January 9, 2027 6:00 PM IST – January 10, 2027 6:00 PM IST) in Jeopardy format.',
+    'Round 1 runs online in Jeopardy format.',
     'Challenges span Web, PWN, Reverse Engineering (RE), Cryptography, Linux, Forensics, OSINT, Misc, and Threat Intelligence.',
     'Submit flags in the exact format CyRA{^[!-~]+$} (regex ^CyRA\\{[!-~]+\\}$, case-sensitive printable ASCII only, no spaces) on the CTFd platform before the round timer ends.',
     'Publicly available security tools, debuggers, disassemblers, and scripting are permitted; automated platform flooding and flag hoarding/sharing are prohibited.',
     'Top-performing teams from Round 1 qualify for the offline King of the Hill final.',
   ],
   round2_rules: [
-    'Round 2 is an offline King of the Hill (KoTH) competition hosted on campus on January 23, 2027.',
+    'Round 2 is an offline King of the Hill (KoTH) competition hosted on campus.',
     'Teams compete simultaneously to gain privileged access on target machines, plant their team marker, and hold ownership across timed scoring ticks.',
     'Only registered finalist team members present at the venue may participate on behalf of their squad.',
     "Sabotaging venue network infrastructure, physically tampering with hardware, or interfering with another team's workstation is prohibited.",
@@ -122,13 +122,13 @@ export const STATIC_RULES_AND_FAQ = {
       category: 'Payments',
       question: 'What is the registration fee and how is it calculated?',
       answer:
-        'The fee is ₹250 per participant, so total team fees range from ₹250 (1 member) to ₹1,000 (4 members), paid once per team before completing registration.',
+        'The team pays once for all participants. Review the total at checkout.',
     },
     {
       category: 'Rounds',
       question: 'How do Round 1 and Round 2 work?',
       answer:
-        'Round 1 is a 24-hour online Jeopardy CTF (Jan 9–10, 2027) covering Web, PWN, RE, Crypto, Linux, Forensics, OSINT, Misc, and Threat Intelligence. Qualified finalists advance to the offline King of the Hill finale on January 23, 2027.',
+        'Round 1 is an online Jeopardy CTF covering Web, PWN, RE, Crypto, Linux, Forensics, OSINT, Misc, and Threat Intelligence. Qualified finalists advance to the offline King of the Hill finale.',
     },
     {
       category: 'Prizes & Certificates',
@@ -145,79 +145,8 @@ export const STATIC_RULES_AND_FAQ = {
   ] satisfies StaticFaqItem[],
 };
 
-export const DEFAULT_TIMELINE_EVENTS: TimelineEventItem[] = [
-  {
-    key: 'registration_opens',
-    title: 'Registration Opens',
-    date: '2026-12-15',
-    start_time: '',
-    end_time: '',
-    badge: 'Phase 00 · Enlistment',
-    description: 'Registration officially opens for CyRA CTF 1.0.',
-    display_order: 1,
-    visible: true,
-  },
-  {
-    key: 'registration_closes',
-    title: 'Registration Closes',
-    date: '2027-01-05',
-    start_time: '23:59',
-    end_time: '',
-    badge: 'Phase 01 · Enlistment Closes',
-    description:
-      'Final deadline for Internal and External team registrations and payment submissions.',
-    display_order: 2,
-    visible: true,
-  },
-  {
-    key: 'online_qualifiers_start',
-    title: 'Online Qualifiers Start',
-    date: '2027-01-09',
-    start_time: '18:00',
-    end_time: '',
-    badge: 'Round 1 · Jeopardy Begins',
-    description:
-      '24-hour online Jeopardy CTF qualifiers begin featuring Web, PWN, RE, Crypto, Linux, Forensics, OSINT, Misc, and Threat Intel challenges.',
-    display_order: 3,
-    visible: true,
-  },
-  {
-    key: 'online_qualifiers_end',
-    title: 'Online Qualifiers End',
-    date: '2027-01-10',
-    start_time: '18:00',
-    end_time: '',
-    badge: 'Round 1 · Jeopardy Ends',
-    description:
-      '24-hour online Jeopardy CTF concludes and scoreboard freezes for Round 2 finalist verification.',
-    display_order: 4,
-    visible: true,
-  },
-  {
-    key: 'offline_finals',
-    title: 'Offline Finals',
-    date: '2027-01-23',
-    start_time: '10:00',
-    end_time: '18:00',
-    badge: 'Round 2 · King of the Hill',
-    description:
-      'Offline King of the Hill (KoTH) final round. Accommodation and meals provided for finalists.',
-    display_order: 5,
-    visible: true,
-  },
-  {
-    key: 'award_ceremony',
-    title: 'Award Ceremony',
-    date: '2027-01-23',
-    start_time: '18:00',
-    end_time: '19:00',
-    badge: 'Venue: Seminar Hall',
-    description:
-      'Closing ceremony, Internal & External awards, certificates, and Prize Pool distribution.',
-    display_order: 6,
-    visible: true,
-  },
-];
+import {DEFAULT_TIMELINE_EVENTS} from '../services/credential-service/src/lib/schedule';
+export {DEFAULT_TIMELINE_EVENTS};
 
 const TIMELINE_KEY_SET = new Set<TimelineEventKey>(
   DEFAULT_TIMELINE_EVENTS.map((ev) => ev.key)
@@ -311,7 +240,7 @@ function formatClock12h(hhmm: string): string {
 export function formatTimelineEventTimeLabel(
   ev: Pick<TimelineEventItem, 'date' | 'start_time' | 'end_time'>
 ): string {
-  const datePart = formatTimelineDateLabel(ev.date);
+  const datePart = formatTimelineDateLabel(ev.date) || 'To be announced';
   const start = ev.start_time.trim();
   const end = ev.end_time.trim();
   if (start && end) {

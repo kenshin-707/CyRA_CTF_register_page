@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { labels } from "../lib/schedule";
+import { pdfMode, pdfRules } from "../registration/pdfMode";
+import { useState } from "react";
 import {
   ChevronDown,
   Cpu,
@@ -8,10 +10,10 @@ import {
   ShieldCheck,
   Trophy,
   Users,
-} from 'lucide-react';
-import { Link } from 'react-router-dom';
-import { DEFAULT_EVENT_CONFIG, STATIC_RULES_AND_FAQ } from '../lib/constants';
-import type { EventConfig } from '../lib/types';
+} from "lucide-react";
+import { Link } from "react-router-dom";
+import { DEFAULT_EVENT_CONFIG, STATIC_RULES_AND_FAQ } from "../lib/constants";
+import type { EventConfig } from "../lib/types";
 
 function RuleSectionCard({
   code,
@@ -55,15 +57,60 @@ function RuleSectionCard({
 export function RulesPage({ config }: { config: EventConfig }) {
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
 
-  const maxTeamSize = config.max_team_size || DEFAULT_EVENT_CONFIG.max_team_size;
+  const maxTeamSize =
+    config.max_team_size || DEFAULT_EVENT_CONFIG.max_team_size;
   const flagFormat = STATIC_RULES_AND_FAQ.flag_format;
 
   const generalRules = STATIC_RULES_AND_FAQ.general_rules;
-  const teamRules = STATIC_RULES_AND_FAQ.registration_team_rules;
-  const round1Rules = STATIC_RULES_AND_FAQ.round1_rules;
-  const round2Rules = STATIC_RULES_AND_FAQ.round2_rules;
+  const teamRules = [
+    "Registration window · " + labels(config).registration,
+    ...STATIC_RULES_AND_FAQ.registration_team_rules,
+  ].map((rule) =>
+    pdfMode && rule.includes("college ID images") ? pdfRules : rule,
+  );
+  const schedule = labels(config);
+  const round1Rules = [
+    schedule.qualifiers + " · " + schedule.duration,
+    ...STATIC_RULES_AND_FAQ.round1_rules,
+  ];
+  const round2Rules = [
+    schedule.finals,
+    "Awards · " + schedule.awards,
+    ...STATIC_RULES_AND_FAQ.round2_rules,
+  ];
   const scoringRules = STATIC_RULES_AND_FAQ.scoring_tiebreaking_rules;
-  const faqItems = STATIC_RULES_AND_FAQ.faq_items;
+  const faqItems = [
+    ...(pdfMode
+      ? [
+          {
+            category: "Registration",
+            question: "How do I prepare our college IDs?",
+            answer:
+              pdfRules +
+              " Check the local preview. Upload is available only after payment confirmation.",
+          },
+        ]
+      : []),
+    ...STATIC_RULES_AND_FAQ.faq_items.map((item) =>
+      item.category === "Payments"
+        ? { ...item, answer: `The registration fee is ₹${config.fee_per_participant_inr} per participant. A team of ${config.max_team_size} pays ₹${config.fee_per_participant_inr * config.max_team_size} in total.` }
+        : item.category === "Rounds"
+        ? {
+            ...item,
+            answer:
+              item.answer +
+              " Qualifiers · " +
+              schedule.qualifiers +
+              " (" +
+              schedule.duration +
+              "). Finals · " +
+              schedule.finals +
+              ". Awards · " +
+              schedule.awards,
+          }
+        : item,
+    ),
+  ];
 
   return (
     <div className="relative z-20 mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:px-8">
@@ -75,7 +122,8 @@ export function RulesPage({ config }: { config: EventConfig }) {
           Rules &amp; Frequently Asked Questions
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-deep-violet/80 dark:text-dark-lavender sm:text-base">
-          Official participation standards, round mechanics, scoring integrity policies, and common participant questions for {config.event_name}.
+          Official participation standards, round mechanics, scoring integrity
+          policies, and common participant questions for {config.event_name}.
         </p>
       </div>
 
@@ -97,7 +145,8 @@ export function RulesPage({ config }: { config: EventConfig }) {
             {flagFormat}
           </div>
           <p className="mt-1 text-[11px] text-deep-violet/70 dark:text-dark-lavender/80">
-            Printable ASCII <code className="font-mono">!</code>–<code className="font-mono">~</code> only, case-sensitive, no spaces
+            Printable ASCII <code className="font-mono">!</code>–
+            <code className="font-mono">~</code> only, case-sensitive, no spaces
           </p>
         </div>
         <div className="glass-panel rounded-xl px-5 py-4">
@@ -167,7 +216,10 @@ export function RulesPage({ config }: { config: EventConfig }) {
           {faqItems.map((item, idx) => {
             const isOpen = openFaqIndex === idx;
             return (
-              <div key={`${item.question}-${idx}`} className="glass-panel overflow-hidden rounded-2xl">
+              <div
+                key={`${item.question}-${idx}`}
+                className="glass-panel overflow-hidden rounded-2xl"
+              >
                 <button
                   type="button"
                   aria-expanded={isOpen}
@@ -184,7 +236,7 @@ export function RulesPage({ config }: { config: EventConfig }) {
                   </div>
                   <ChevronDown
                     className={`h-4 w-4 shrink-0 text-raspberry transition-transform duration-200 dark:text-raspberry-rose ${
-                      isOpen ? 'rotate-180' : ''
+                      isOpen ? "rotate-180" : ""
                     }`}
                   />
                 </button>

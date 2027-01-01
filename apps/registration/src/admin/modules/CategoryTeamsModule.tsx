@@ -1,3 +1,4 @@
+import { freshSchema } from '../../registration/pdfMode';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ChevronLeft,
@@ -223,7 +224,7 @@ export function CategoryTeamsModule({
                     {t.team_size} member(s)
                   </td>
                   <td className="p-3.5 font-mono text-[11px] text-[#BCAEFF]">
-                    {new Date(t.created_at).toLocaleDateString()}
+                    {new Date(t.created_at).toLocaleDateString('en-IN', {timeZone:'Asia/Kolkata'})}
                   </td>
                   <td className="p-3.5">
                     <StatusBadge status={t.registration_status} />
@@ -241,7 +242,7 @@ export function CategoryTeamsModule({
                         <Eye className="h-3.5 w-3.5" />
                         Inspect
                       </button>
-                      <button
+                      {!freshSchema && (<button
                         type="button"
                         disabled={busyId === t.id}
                         onClick={() => void handleRemoveTeam(t)}
@@ -249,7 +250,7 @@ export function CategoryTeamsModule({
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         Remove
-                      </button>
+                      </button>)}
                     </div>
                   </td>
                 </tr>

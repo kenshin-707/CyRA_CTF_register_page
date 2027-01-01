@@ -1,99 +1,17 @@
-import { z } from 'zod';
+import { z } from "zod";
 
-export type TimelineEventKey =
-  | 'registration_opens'
-  | 'registration_closes'
-  | 'online_qualifiers_start'
-  | 'online_qualifiers_end'
-  | 'offline_finals'
-  | 'award_ceremony';
-
-export interface TimelineEventItem {
-  key: TimelineEventKey;
-  title: string;
-  date: string;
-  start_time: string;
-  end_time: string;
-  badge: string;
-  description: string;
-  display_order: number;
-  visible: boolean;
-}
-
-export const DEFAULT_TIMELINE_EVENTS: TimelineEventItem[] = [
-  {
-    key: 'registration_opens',
-    title: 'Registration Opens',
-    date: '2026-12-15',
-    start_time: '',
-    end_time: '',
-    badge: 'Phase 00 · Enlistment',
-    description: 'Registration officially opens for CyRA CTF 1.0.',
-    display_order: 1,
-    visible: true,
-  },
-  {
-    key: 'registration_closes',
-    title: 'Registration Closes',
-    date: '2027-01-05',
-    start_time: '23:59',
-    end_time: '',
-    badge: 'Phase 01 · Enlistment Closes',
-    description:
-      'Final deadline for Internal and External team registrations and payment submissions.',
-    display_order: 2,
-    visible: true,
-  },
-  {
-    key: 'online_qualifiers_start',
-    title: 'Online Qualifiers Start',
-    date: '2027-01-09',
-    start_time: '18:00',
-    end_time: '',
-    badge: 'Round 1 · Jeopardy Begins',
-    description:
-      '24-hour online Jeopardy CTF qualifiers begin featuring Web, PWN, RE, Crypto, Linux, Forensics, OSINT, Misc, and Threat Intel challenges.',
-    display_order: 3,
-    visible: true,
-  },
-  {
-    key: 'online_qualifiers_end',
-    title: 'Online Qualifiers End',
-    date: '2027-01-10',
-    start_time: '18:00',
-    end_time: '',
-    badge: 'Round 1 · Jeopardy Ends',
-    description:
-      '24-hour online Jeopardy CTF concludes and scoreboard freezes for Round 2 finalist verification.',
-    display_order: 4,
-    visible: true,
-  },
-  {
-    key: 'offline_finals',
-    title: 'Offline Finals',
-    date: '2027-01-23',
-    start_time: '10:00',
-    end_time: '18:00',
-    badge: 'Round 2 · King of the Hill',
-    description:
-      'Offline King of the Hill (KoTH) final round. Accommodation and meals provided for finalists.',
-    display_order: 5,
-    visible: true,
-  },
-  {
-    key: 'award_ceremony',
-    title: 'Award Ceremony',
-    date: '2027-01-23',
-    start_time: '18:00',
-    end_time: '19:00',
-    badge: 'Venue: Seminar Hall',
-    description:
-      'Closing ceremony, Internal & External awards, certificates, and Prize Pool distribution.',
-    display_order: 6,
-    visible: true,
-  },
-];
-
+import {
+  DEFAULT_TIMELINE_EVENTS,
+  fields,
+  schedulePatch,
+  type TimelineEventItem,
+  type TimelineEventKey,
+} from "./schedule.js";
+export {
+  DEFAULT_TIMELINE_EVENTS,
+  type TimelineEventItem,
+  type TimelineEventKey,
+};
 function isValidCalendarDate(dateStr: string): boolean {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
   if (!m) return false;
@@ -109,7 +27,7 @@ function isValidCalendarDate(dateStr: string): boolean {
 }
 
 function isValidTimeOrEmpty(timeStr: string): boolean {
-  if (timeStr === '') return true;
+  if (timeStr === "") return true;
   const m = /^(\d{2}):(\d{2})$/.exec(timeStr);
   if (!m) return false;
   const hh = Number(m[1]);
@@ -118,32 +36,45 @@ function isValidTimeOrEmpty(timeStr: string): boolean {
 }
 
 const timelineKeySchema = z.enum([
-  'registration_opens',
-  'registration_closes',
-  'online_qualifiers_start',
-  'online_qualifiers_end',
-  'offline_finals',
-  'award_ceremony',
+  "registration_opens",
+  "registration_closes",
+  "online_qualifiers_start",
+  "online_qualifiers_end",
+  "offline_finals",
+  "award_ceremony",
 ]);
 
 export const timelineEventSchema = z
   .object({
     key: timelineKeySchema,
-    title: z.string().trim().min(2, 'Event title is required').max(120),
+    title: z.string().trim().min(2, "Event title is required").max(120),
     date: z
       .string()
       .trim()
-      .refine((v) => isValidCalendarDate(v), 'Date must be a valid YYYY-MM-DD calendar date'),
+      .refine(
+        (v) => isValidCalendarDate(v),
+        "Date must be a valid YYYY-MM-DD calendar date",
+      ),
     start_time: z
       .string()
       .trim()
-      .refine((v) => isValidTimeOrEmpty(v), 'Start time must be HH:MM (24-hour) or empty'),
+      .refine(
+        (v) => isValidTimeOrEmpty(v),
+        "Start time must be HH:MM (24-hour) or empty",
+      ),
     end_time: z
       .string()
       .trim()
-      .refine((v) => isValidTimeOrEmpty(v), 'End time must be HH:MM (24-hour) or empty'),
-    badge: z.string().trim().max(120).optional().default(''),
-    description: z.string().trim().min(2, 'Event description is required').max(600),
+      .refine(
+        (v) => isValidTimeOrEmpty(v),
+        "End time must be HH:MM (24-hour) or empty",
+      ),
+    badge: z.string().trim().max(120).optional().default(""),
+    description: z
+      .string()
+      .trim()
+      .min(2, "Event description is required")
+      .max(600),
     display_order: z.coerce.number().int().min(1).max(100),
     visible: z.boolean(),
   })
@@ -156,17 +87,51 @@ export const timelineEventSchema = z
     }
   });
 
-export const timelineUpdatePayloadSchema = z.object({
-  events: z
-    .array(timelineEventSchema)
-    .length(DEFAULT_TIMELINE_EVENTS.length, 'All 6 timeline entries must be provided')
-    .refine(
-      (items) => new Set(items.map((i) => i.key)).size === DEFAULT_TIMELINE_EVENTS.length,
-      'Duplicate timeline event keys are not permitted'
-    ),
-});
+export const timelineUpdatePayloadSchema = z
+  .object({
+    events: z
+      .array(timelineEventSchema)
+      .length(
+        DEFAULT_TIMELINE_EVENTS.length,
+        "All 6 timeline entries must be provided",
+      )
+      .refine(
+        (items) =>
+          new Set(items.map((i) => i.key)).size ===
+          DEFAULT_TIMELINE_EVENTS.length,
+        "Duplicate timeline event keys are not permitted",
+      ),
+  })
+  .superRefine(({ events }, ctx) => {
+    const fail = (message: string) => ctx.addIssue({ code: "custom", message });
+    if (new Set(events.map((e) => e.key)).size !== 6) return;
+    for (const e of events) {
+      if (!e.start_time || Boolean(e.end_time) !== Boolean(fields[e.key][1])) {
+        fail(
+          "Enter each milestone time and both start and end for finals and awards.",
+        );
+        return;
+      }
+    }
+    const t = schedulePatch(events);
+    const stamps = Object.values(fields)
+      .flat()
+      .map((k) => Date.parse(t[k]));
+    if (
+      stamps.some(
+        (v, i) =>
+          !Number.isFinite(v) ||
+          (i > 0 && (v < stamps[i - 1] || (v === stamps[i - 1] && i !== 6))),
+      )
+    )
+      fail(
+        "Check chronological order from registration through awards. Each event must have a positive duration.",
+      );
+  });
 
-export function sortAndNormalizeTimelineEvents(raw?: unknown): TimelineEventItem[] {
+export function sortAndNormalizeTimelineEvents(
+  raw?: unknown,
+): TimelineEventItem[] {
   const byKey = new Map<TimelineEventKey, TimelineEventItem>();
   for (const def of DEFAULT_TIMELINE_EVENTS) {
     byKey.set(def.key, { ...def });
@@ -186,7 +151,8 @@ export function sortAndNormalizeTimelineEvents(raw?: unknown): TimelineEventItem
   }
 
   return Array.from(byKey.values()).sort((a, b) => {
-    if (a.display_order !== b.display_order) return a.display_order - b.display_order;
+    if (a.display_order !== b.display_order)
+      return a.display_order - b.display_order;
     const cmpDate = a.date.localeCompare(b.date);
     if (cmpDate !== 0) return cmpDate;
     return a.start_time.localeCompare(b.start_time);

@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
-import { AlertTriangle, Calendar, Clock, Loader2 } from 'lucide-react';
+import { labels, ist } from "../lib/schedule";
+import { useEffect, useState } from "react";
+import { AlertTriangle, Calendar, Clock, Loader2 } from "lucide-react";
 import {
   formatTimelineEventTimeLabel,
   sortAndNormalizeTimelineEvents,
-} from '../lib/constants';
-import type { EventConfig } from '../lib/types';
+} from "../lib/constants";
+import type { EventConfig } from "../lib/types";
 
 interface CountdownParts {
   days: number;
@@ -35,28 +36,26 @@ export function TimelineSection({
   loading?: boolean;
   error?: string | null;
 }) {
-  const [countdown, setCountdown] = useState<CountdownParts>(() =>
-    getCountdown(config.registration_closes_at)
-  );
-
+  const [now, setNow] = useState(Date.now);
+  const opens = config.registration_opens_at || "";
+  const before = Date.parse(opens) > now;
+  const target = before ? opens : config.registration_closes_at;
+  const countdown = getCountdown(target);
   useEffect(() => {
-    setCountdown(getCountdown(config.registration_closes_at));
-    const timer = window.setInterval(() => {
-      setCountdown(getCountdown(config.registration_closes_at));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [config.registration_closes_at]);
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   const blocks = [
-    { label: 'Days', value: countdown.days },
-    { label: 'Hours', value: countdown.hours },
-    { label: 'Minutes', value: countdown.minutes },
-    { label: 'Seconds', value: countdown.seconds },
+    { label: "Days", value: countdown.days },
+    { label: "Hours", value: countdown.hours },
+    { label: "Minutes", value: countdown.minutes },
+    { label: "Seconds", value: countdown.seconds },
   ];
 
-  const visibleEvents = sortAndNormalizeTimelineEvents(config.timeline_events).filter(
-    (ev) => ev.visible
-  );
+  const visibleEvents = sortAndNormalizeTimelineEvents(
+    config.timeline_events,
+  ).filter((ev) => ev.visible);
 
   return (
     <section
@@ -67,14 +66,17 @@ export function TimelineSection({
         <div className="flex flex-col justify-between gap-8 lg:flex-row lg:items-end">
           <div>
             <p className="font-orbitron text-xs font-bold uppercase tracking-[0.26em] text-raspberry dark:text-raspberry-rose">
-              02 // January 2027 Schedule
+              02 // {labels(config).month} Schedule
             </p>
             <h2 className="mt-2 font-orbitron text-3xl font-extrabold text-deep-violet dark:text-dark-text sm:text-4xl">
               Event Timeline
             </h2>
             <p className="mt-2 text-sm text-deep-violet/80 dark:text-dark-lavender sm:text-base">
-              All times in IST. Award ceremony venue:{' '}
-              <strong className="text-raspberry dark:text-raspberry-rose">{config.award_venue}</strong>.
+              All times in IST. Award ceremony venue:{" "}
+              <strong className="text-raspberry dark:text-raspberry-rose">
+                {config.award_venue}
+              </strong>
+              .
             </p>
           </div>
 
@@ -82,7 +84,15 @@ export function TimelineSection({
           <div className="glass-panel-elevated rounded-2xl p-5 transition hover:border-raspberry/45 hover:shadow-raspberry-glow dark:hover:border-raspberry-bright/45">
             <div className="flex items-center gap-2 font-orbitron text-xs font-bold uppercase tracking-widest text-raspberry dark:text-raspberry-rose">
               <Clock className="h-4 w-4" />
-              {countdown.expired ? 'CLOSED' : 'Registration Closes · Jan 5, 2027'}
+              {!target
+                ? "Schedule pending"
+                : (before
+                    ? "Registration Opens"
+                    : countdown.expired
+                      ? "Registration Closed"
+                      : "Registration Closes") +
+                  " · " +
+                  ist(target)}
             </div>
             <div className="mt-3 grid grid-cols-4 gap-2.5 sm:gap-3">
               {blocks.map((b) => (
@@ -91,7 +101,7 @@ export function TimelineSection({
                   className="rounded-xl border border-white/60 bg-white/55 px-3 py-2 text-center backdrop-blur-sm dark:border-white/12 dark:bg-white/[0.05]"
                 >
                   <div className="font-orbitron text-xl font-black text-deep-violet dark:text-dark-text sm:text-2xl">
-                    {String(b.value).padStart(2, '0')}
+                    {String(b.value).padStart(2, "0")}
                   </div>
                   <div className="text-[10px] font-semibold uppercase tracking-wider text-deep-violet/70 dark:text-dark-lavender">
                     {b.label}
@@ -106,7 +116,8 @@ export function TimelineSection({
           <div className="glass-panel mt-6 flex items-center gap-2.5 rounded-xl border-amber-500/35 px-4 py-3 text-xs text-amber-800 dark:text-amber-200">
             <AlertTriangle className="h-4 w-4 shrink-0" />
             <span>
-              Live schedule sync is temporarily unavailable ({error}). Displaying standard schedule defaults.
+              Event settings are temporarily unavailable. Check the schedule
+              again before registering.
             </span>
           </div>
         )}
@@ -128,34 +139,40 @@ export function TimelineSection({
                 const isFirst = index === 0;
                 const isLast = index === visibleEvents.length - 1;
                 return (
-                  <div key={ev.key} className="group flex items-stretch gap-3.5 sm:gap-5">
+                  <div
+                    key={ev.key}
+                    className="group flex items-stretch gap-3.5 sm:gap-5"
+                  >
                     {/* Vertical Connecting Rail & Marker — starts at marker 1 and ends at final marker */}
-                    <div className="flex w-5 shrink-0 flex-col items-center" aria-hidden="true">
+                    <div
+                      className="flex w-5 shrink-0 flex-col items-center"
+                      aria-hidden="true"
+                    >
                       <div
                         className={`h-7 w-0.5 ${
                           isFirst
-                            ? 'bg-transparent'
-                            : 'bg-gradient-to-b from-indigo-brand/65 to-raspberry/80 dark:from-dark-primary/65 dark:to-raspberry-bright/80'
+                            ? "bg-transparent"
+                            : "bg-gradient-to-b from-indigo-brand/65 to-raspberry/80 dark:from-dark-primary/65 dark:to-raspberry-bright/80"
                         }`}
                       />
                       <div className="relative z-10 h-4 w-4 shrink-0 rounded-full border-2 border-white bg-indigo-brand shadow-cyber-glow transition group-hover:scale-110 group-hover:bg-raspberry group-hover:shadow-raspberry-glow dark:border-[#090814] dark:bg-raspberry-bright" />
                       <div
                         className={`w-0.5 flex-1 ${
                           isLast
-                            ? 'bg-transparent'
-                            : 'bg-gradient-to-b from-raspberry/80 via-indigo-brand/65 to-sakura-pink/80 dark:from-raspberry-bright/80 dark:via-dark-primary/65 dark:to-sakura-pink/80'
+                            ? "bg-transparent"
+                            : "bg-gradient-to-b from-raspberry/80 via-indigo-brand/65 to-sakura-pink/80 dark:from-raspberry-bright/80 dark:via-dark-primary/65 dark:to-sakura-pink/80"
                         }`}
                       />
                     </div>
 
-                    <div className={`min-w-0 flex-1 ${isLast ? '' : 'pb-6'}`}>
+                    <div className={`min-w-0 flex-1 ${isLast ? "" : "pb-6"}`}>
                       <div className="glass-panel rounded-2xl p-5 transition hover:border-raspberry/50 hover:shadow-raspberry-glow dark:hover:border-raspberry-bright/50 dark:hover:shadow-raspberry-dark-glow sm:p-6">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                           <span className="inline-flex items-center gap-1.5 rounded-full border border-raspberry/25 bg-raspberry/10 px-3 py-1 font-mono text-xs font-semibold text-raspberry backdrop-blur-sm dark:border-raspberry-bright/35 dark:bg-raspberry/20 dark:text-raspberry-rose">
-                            <span>{String(index + 1).padStart(2, '0')}</span>
+                            <span>{String(index + 1).padStart(2, "0")}</span>
                             <span>·</span>
                             <span>
-                              {ev.key === 'award_ceremony'
+                              {ev.key === "award_ceremony"
                                 ? `Venue: ${config.award_venue}`
                                 : ev.badge || ev.title}
                             </span>

@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { FileCheck2, ImagePlus, RefreshCw, Trash2 } from 'lucide-react';
-import { MAX_IMAGE_UPLOAD_BYTES } from '../lib/constants';
+import { FileCheck2, ImagePlus, Loader2, RefreshCw, Trash2 } from 'lucide-react';
+import {
+  formatReadableFileSize,
+  getOptimizationSummaryForFile,
+  optimizeRegistrationUploadFile,
+  type DocumentOptimizationProfileKey,
+} from '../lib/imageOptimizer';
 import { SmoothInlineStatus } from './smoothui/SmoothRegistrationMotion';
 
 interface RegistrationFileUploadProps {
@@ -11,29 +16,31 @@ interface RegistrationFileUploadProps {
   emptyHint: string;
   file: File | null;
   onChange: (file: File | null) => void;
+  optimizationProfile: DocumentOptimizationProfileKey;
+  onProcessingChange?: (processing: boolean) => void;
   isPdfAllowed?: boolean;
-}
-
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024 * 1024) {
-    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  }
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
 export function RegistrationFileUpload({
   label,
   accept,
-  allowedMimeTypes,
+  allowedMimeTypes: _allowedMimeTypes,
   emptyHint,
   file,
   onChange,
+  optimizationProfile,
+  onProcessingChange,
   isPdfAllowed = false,
 }: RegistrationFileUploadProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const jobIdRef = useRef(0);
+  const processingCallbackRef = useRef(onProcessingChange);
+  processingCallbackRef.current = onProcessingChange;
+
   const shouldReduceMotion = useReducedMotion();
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [optimizing, setOptimizing] = useState(false);
 
   useEffect(() => {
     if (!file || file.type === 'application/pdf') {
@@ -48,42 +55,61 @@ export function RegistrationFileUpload({
     };
   }, [file]);
 
-  const handleFileSelect = (selected: File | null) => {
+  useEffect(() => {
+    return () => {
+      jobIdRef.current += 1;
+      processingCallbackRef.current?.(false);
+    };
+  }, []);
+
+  const handleFileSelect = async (selected: File | null) => {
     setFileError(null);
     if (!selected) {
       return;
     }
 
-    if (!allowedMimeTypes.includes(selected.type)) {
+    const currentJobId = ++jobIdRef.current;
+    setOptimizing(true);
+    processingCallbackRef.current?.(true);
+
+    try {
+      const result = await optimizeRegistrationUploadFile(selected, {
+        profileKey: optimizationProfile,
+        isPdfAllowed,
+      });
+
+      // Ignore stale result if the user removed or replaced the file mid-optimization
+      if (jobIdRef.current !== currentJobId) {
+        return;
+      }
+
+      onChange(result.file);
+    } catch (err) {
+      if (jobIdRef.current !== currentJobId) {
+        return;
+      }
       setFileError(
-        `Unsupported format. Allowed: ${isPdfAllowed ? 'JPG, JPEG, PNG, WebP, or PDF' : 'JPG, JPEG, PNG, or WebP'}.`
+        err instanceof Error ? err.message : 'Unable to process selected file. Please choose another file.'
       );
       if (inputRef.current) inputRef.current.value = '';
-      return;
+    } finally {
+      if (jobIdRef.current === currentJobId) {
+        setOptimizing(false);
+        processingCallbackRef.current?.(false);
+      }
     }
-
-    if (selected.size === 0) {
-      setFileError('Selected file appears to be empty.');
-      if (inputRef.current) inputRef.current.value = '';
-      return;
-    }
-
-    if (selected.size > MAX_IMAGE_UPLOAD_BYTES) {
-      setFileError(
-        `File "${selected.name}" (${formatFileSize(selected.size)}) exceeds the 2 MB maximum upload limit.`
-      );
-      if (inputRef.current) inputRef.current.value = '';
-      return;
-    }
-
-    onChange(selected);
   };
 
   const handleRemove = () => {
+    jobIdRef.current += 1;
+    setOptimizing(false);
+    processingCallbackRef.current?.(false);
     setFileError(null);
     if (inputRef.current) inputRef.current.value = '';
     onChange(null);
   };
+
+  const optimizationSummary = getOptimizationSummaryForFile(file);
 
   return (
     <div>
@@ -97,11 +123,34 @@ export function RegistrationFileUpload({
         accept={accept}
         className="sr-only"
         id={`upload-${label.replace(/\W+/g, '-').toLowerCase()}`}
-        onChange={(e) => handleFileSelect(e.target.files?.[0] ?? null)}
+        onChange={(e) => {
+          void handleFileSelect(e.target.files?.[0] ?? null);
+        }}
       />
 
       <AnimatePresence mode="wait">
-        {!file ? (
+        {optimizing ? (
+          <motion.div
+            key="optimizing"
+            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+            transition={{ duration: shouldReduceMotion ? 0.01 : 0.18 }}
+            className="mt-1.5 flex h-[44px] items-center justify-between rounded-lg border border-indigo-brand/35 bg-indigo-brand/10 px-3.5 text-xs font-medium text-indigo-brand dark:border-dark-primary/40 dark:bg-dark-primary/15 dark:text-dark-lavender"
+          >
+            <span className="flex items-center gap-2">
+              <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#C80858] dark:text-[#FF9FCA]" />
+              <span>Optimizing image...</span>
+            </span>
+            <button
+              type="button"
+              onClick={handleRemove}
+              className="text-[11px] font-semibold text-rose-600 hover:underline dark:text-rose-300"
+            >
+              Cancel
+            </button>
+          </motion.div>
+        ) : !file ? (
           <motion.button
             key="empty"
             type="button"
@@ -150,7 +199,9 @@ export function RegistrationFileUpload({
                   {file.name}
                 </div>
                 <div className="text-[11px] text-emerald-700 dark:text-emerald-300">
-                  {formatFileSize(file.size)} · Ready
+                  {optimizationSummary
+                    ? `${optimizationSummary} · Ready to upload`
+                    : `${formatReadableFileSize(file.size)} · Ready to upload`}
                 </div>
               </div>
             </div>

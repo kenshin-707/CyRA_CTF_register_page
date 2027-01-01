@@ -213,11 +213,10 @@ export function SmoothInlineStatus({
 }
 
 export const SUBMISSION_STAGES = [
-  'Preparing your team for deployment...',
-  'Securing your participant details...',
-  'Transferring your documents to the battlefield...',
-  'Verifying your registration...',
-  'Finalizing your entry...',
+  'Preparing your team for the battlefield...',
+  'Transferring your documents...',
+  'Verifying your documents...',
+  'Finalizing your registration...',
 ] as const;
 
 export function SmoothSubmissionTracker({

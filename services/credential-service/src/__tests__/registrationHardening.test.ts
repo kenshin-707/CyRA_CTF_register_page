@@ -48,7 +48,7 @@ describe('registration hardening rules and public validation routes', () => {
     expect(isValidTransactionId12('12345678901')).toBe(false);
   });
 
-  it('rejects external Sree Sakthi registration, bad phone, bad transaction ID, missing consent, and >2 MB uploads with HTTP 400', async () => {
+  it('rejects external Sree Sakthi registration, bad phone, bad transaction ID, missing consent, and >2 MB uploads on retired routes with HTTP 404', async () => {
     process.env.SUPABASE_URL = 'https://example-project.supabase.co';
     process.env.SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.anon.placeholder';
     process.env.SUPABASE_SERVICE_ROLE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.service_role.placeholder';
@@ -56,11 +56,18 @@ describe('registration hardening rules and public validation routes', () => {
     process.env.EMAIL_FROM = 'CyRA CTF <ctf@example.com>';
     process.env.CREDENTIAL_ENCRYPTION_KEY = crypto.randomBytes(32).toString('hex');
     process.env.NODE_ENV = 'test';
+    Object.assign(process.env, {
+      CYRA_SCHEMA_MODE:'fresh',
+      PDF_STORAGE_UPLOAD_HMAC_SECRET:'b'.repeat(64),
+      PDF_STORAGE_ADMIN_HMAC_SECRET:'c'.repeat(64),
+      PDF_DRIVE_ROOT_FOLDER_ID:'offline_root',
+      PDF_STORAGE_BRIDGE_URL:'https://script.google.com/macros/s/offline_only/exec'
+    });
     resetEnvCache();
 
     const app = createApp();
     const server = http.createServer(app);
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
 
     try {
       const addr = server.address() as { port: number };
@@ -94,9 +101,7 @@ describe('registration hardening rules and public validation routes', () => {
           collegeName: 'sree-sakthi engineering college',
         }),
       });
-      expect(hostCollegeRes.status).toBe(400);
-      const hostBody = (await hostCollegeRes.json()) as { error: string };
-      expect(hostBody.error).toMatch(/External teams cannot register using.*Sree Sakthi Engineering College/i);
+      expect(hostCollegeRes.status).toBe(404);
 
       // 2. Non-12-digit transaction ID
       const badTxRes = await fetch(`${base}/registrations/init`, {
@@ -107,7 +112,7 @@ describe('registration hardening rules and public validation routes', () => {
           transactionId: 'UTR99887766',
         }),
       });
-      expect(badTxRes.status).toBe(400);
+      expect(badTxRes.status).toBe(404);
 
       // 3. Invalid phone number
       const badPhoneRes = await fetch(`${base}/registrations/init`, {
@@ -118,7 +123,7 @@ describe('registration hardening rules and public validation routes', () => {
           participants: [{ ...basePayload.participants[0], phone_number: '98765abcde' }],
         }),
       });
-      expect(badPhoneRes.status).toBe(400);
+      expect(badPhoneRes.status).toBe(404);
 
       // 4. Missing Terms & Privacy acceptance
       const noConsentRes = await fetch(`${base}/registrations/init`, {
@@ -129,7 +134,7 @@ describe('registration hardening rules and public validation routes', () => {
           acceptedTermsAndPrivacy: false,
         }),
       });
-      expect(noConsentRes.status).toBe(400);
+      expect(noConsentRes.status).toBe(404);
 
       // 5. > 2 MB multipart upload rejected by Multer
       const form = new FormData();
@@ -147,11 +152,9 @@ describe('registration hardening rules and public validation routes', () => {
           body: form,
         }
       );
-      expect(oversizedRes.status).toBe(400);
-      const oversizedBody = (await oversizedRes.json()) as { error: string };
-      expect(oversizedBody.error).toContain('2 MB');
+      expect(oversizedRes.status).toBe(404);
     } finally {
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await new Promise<void>((resolve) => { server.close(() => resolve()); });
     }
   });
 });

@@ -17,20 +17,24 @@ import {
   toggleOutgoingEmailsEnabled,
   triggerProcessEmailQueue,
   triggerRequeueFailedEmails,
-  triggerSendCredentialEmails,
+  inspectConfirmation,
 } from '../services/adminService';
 
 export function EmailDeliveryModule({
+  canManage,
   refreshKey,
   onReload,
   onNotice,
 }: {
+  canManage: boolean;
   refreshKey: number;
   onReload: () => Promise<void>;
   onNotice: (type: 'ok' | 'err', text: string) => void;
 }) {
-  const [statusFilter, setStatusFilter] = useState<'all' | 'queued' | 'processing' | 'sent' | 'failed'>('all');
-  const [typeFilter, setTypeFilter] = useState<'all' | 'registration_acknowledgement' | 'ctf_credentials'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | EmailAuditRecord['status']>('all');
+  const [typeFilter, setTypeFilter] = useState<
+    'all' | 'registration_acknowledgement' | 'ctf_credentials'
+  >('all');
   const [page, setPage] = useState(1);
   const pageSize = 25;
 
@@ -75,7 +79,7 @@ export function EmailDeliveryModule({
     if (
       next &&
       !window.confirm(
-        'Enable LIVE outgoing emails for production?\n\nQueued Stage 1 (Registration Received) and Stage 2 (Team Credentials) leader emails will begin sending through your configured email provider.'
+        'Enable LIVE outgoing emails for production?\n\nQueued confirmations will be sent to team leaders. Credentials will never be emailed.',
       )
     ) {
       return;
@@ -85,13 +89,13 @@ export function EmailDeliveryModule({
     try {
       const res = await toggleOutgoingEmailsEnabled(next);
       setQueueStats((prev) =>
-        prev ? { ...prev, outgoing_emails_enabled: res.outgoing_emails_enabled } : prev
+        prev ? { ...prev, outgoing_emails_enabled: res.outgoing_emails_enabled } : prev,
       );
       onNotice(
         'ok',
         res.outgoing_emails_enabled
           ? 'Outgoing emails are now ENABLED for production delivery.'
-          : 'Outgoing emails are PAUSED (testing mode active — emails remain safely queued).'
+          : 'Outgoing emails are PAUSED (emails remain queued).',
       );
       await Promise.all([loadData(), onReload()]);
     } catch (err) {
@@ -104,14 +108,14 @@ export function EmailDeliveryModule({
   const handleProcessQueue = async () => {
     setBusy('queue_flush');
     try {
-      const res = await triggerProcessEmailQueue(25);
+      const res = await triggerProcessEmailQueue();
       setQueueStats(res.summary);
       if ((res as { pausedByKillSwitch?: boolean }).pausedByKillSwitch) {
-        onNotice('err', 'Outgoing emails are currently paused for testing. Enable them above before flushing.');
+        onNotice('err', 'Outgoing emails are currently paused. Enable them above before flushing.');
       } else {
         onNotice(
           'ok',
-          `Queue processed: ${res.sentCount} sent, ${res.requeuedCount} requeued, ${res.failedCount} failed (${res.summary.remaining_today}/${res.summary.daily_limit} remaining today).`
+          `Queue processed: ${res.sentCount} sent, ${res.requeuedCount} requeued, ${res.failedCount} failed, ${res.deferredCount} deferred, ${res.uncertainCount} uncertain.`,
         );
       }
       await Promise.all([loadData(), onReload()]);
@@ -126,7 +130,10 @@ export function EmailDeliveryModule({
     setBusy('queue_requeue');
     try {
       const res = await triggerRequeueFailedEmails();
-      onNotice('ok', `Requeued ${res.requeuedCount} failed leader email(s) without regenerating credentials.`);
+      onNotice(
+        'ok',
+        `Requeued ${res.requeuedCount} failed leader email(s) without regenerating credentials.`,
+      );
       await loadData();
     } catch (err) {
       onNotice('err', err instanceof Error ? err.message : 'Failed to requeue');
@@ -135,25 +142,21 @@ export function EmailDeliveryModule({
     }
   };
 
-  const handleRetryTeamCredential = async (teamId: string) => {
-    setBusy(`retry:${teamId}`);
+  async function checkReceipt(id: string) {
+    setBusy('receipt');
     try {
-      const res = await triggerSendCredentialEmails('retry_failed', teamId);
-      if (res.pausedByKillSwitch) {
-        onNotice('err', 'Outgoing emails are paused for testing. Enable Outgoing Emails first.');
-      } else {
-        onNotice(
-          'ok',
-          `Team leader credential retry complete — sent: ${res.sentCount}, failed: ${res.failedCount}.`
-        );
-      }
-      await Promise.all([loadData(), onReload()]);
-    } catch (err) {
-      onNotice('err', err instanceof Error ? err.message : 'Retry failed');
+      const result = await inspectConfirmation(id);
+      onNotice(
+        result.confirmed ? 'ok' : 'err',
+        result.confirmed ? 'Submission confirmed.' : 'No signed receipt yet. Do not resend.',
+      );
+      await loadData();
+    } catch {
+      onNotice('err', 'Receipt check unavailable. No email was sent by this check.');
     } finally {
       setBusy(null);
     }
-  };
+  }
 
   return (
     <div className="space-y-6">
@@ -171,19 +174,19 @@ export function EmailDeliveryModule({
             </div>
             <p className="mt-1 text-xs text-[#BCAEFF]">
               {outgoingEnabled
-                ? 'LIVE PRODUCTION MODE: Stage 1 acknowledgements and Stage 2 consolidated team credentials are dispatched strictly to Team Leaders up to the daily provider limit.'
-                : 'TESTING PAUSE MODE: Outgoing emails are disabled. Registrations and Payment Confirmations queue safely in Supabase without sending until you enable production delivery.'}
+                ? 'Only the team leader receives a confirmation. Credentials are never emailed.'
+                : 'Delivery is paused. Confirmation messages remain queued.'}
             </p>
           </div>
 
           <button
             type="button"
-            disabled={busy !== null || !queueStats}
+            disabled={
+              !canManage || !!busy || (!outgoingEnabled && queueStats?.relay_health !== 'healthy')
+            }
             onClick={() => void handleToggleOutgoing()}
             className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 font-orbitron text-xs font-bold uppercase text-white transition disabled:opacity-50 ${
-              outgoingEnabled
-                ? 'bg-amber-600 hover:bg-amber-700'
-                : 'bg-emerald-600 hover:bg-emerald-700'
+              outgoingEnabled ? 'bg-amber-600 hover:bg-amber-700' : 'bg-emerald-600 hover:bg-emerald-700'
             }`}
           >
             {outgoingEnabled ? 'Pause Outgoing Emails' : 'Enable Outgoing Emails (Production)'}
@@ -197,17 +200,19 @@ export function EmailDeliveryModule({
           <div>
             <div className="flex items-center gap-2 font-orbitron text-sm font-bold text-white">
               <Clock className="h-4 w-4 text-[#FF9FCA]" />
-              Team-Leader Email Queue ({queueStats?.daily_limit ?? 90} / UTC Day Cap)
+              Team-Leader Email Queue ({queueStats?.daily_limit ?? 95} / rolling 24 hours)
             </div>
             <p className="mt-1 text-xs text-[#BCAEFF]">
-              Stage 1 (Registration Received) and Stage 2 (Payment Confirmed | Team Credentials) send strictly one email per team to its Team Leader.
+              One confirmation per completed team. Sent means accepted by the relay.
             </p>
           </div>
 
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              disabled={busy !== null}
+              disabled={
+                !canManage || !outgoingEnabled || queueStats?.relay_health !== 'healthy' || busy !== null
+              }
               onClick={() => void handleProcessQueue()}
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#5B3DF5] px-3.5 py-2 font-orbitron text-[11px] font-bold uppercase text-white hover:bg-[#8B75FF] disabled:opacity-50"
             >
@@ -216,11 +221,11 @@ export function EmailDeliveryModule({
               ) : (
                 <Play className="h-3.5 w-3.5" />
               )}
-              Flush Queue Batch (25)
+              Process next confirmation
             </button>
             <button
               type="button"
-              disabled={busy !== null}
+              disabled={!canManage || !queueStats?.failed || busy !== null}
               onClick={() => void handleRequeueFailed()}
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#8B75FF]/35 px-3.5 py-2 text-xs font-semibold text-[#BCAEFF] hover:border-[#FF9FCA] hover:text-[#FF9FCA] disabled:opacity-50"
             >
@@ -233,11 +238,15 @@ export function EmailDeliveryModule({
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
           {[
             {
-              label: 'Sent Today',
+              label: 'Sent in 24h',
               value: queueStats ? `${queueStats.sent_today} / ${queueStats.daily_limit}` : '—',
             },
-            { label: 'Remaining Today', value: queueStats ? queueStats.remaining_today : '—' },
-            { label: 'Queued', value: queueStats ? queueStats.queued : '—' },
+            { label: 'Remaining quota', value: queueStats?.remaining_today ?? 'Unknown' },
+            { label: 'Relay', value: queueStats?.relay_health ?? 'Unknown' },
+            { label: 'Deferred', value: queueStats?.deferred ?? '—' },
+            { label: 'Uncertain', value: queueStats?.uncertain ?? '—' },
+            { label: 'Processing', value: queueStats?.processing ?? '—' },
+            { label: 'Pending', value: queueStats ? queueStats.queued : '—' },
             { label: 'Failed', value: queueStats ? queueStats.failed : '—' },
             { label: 'Total Sent', value: queueStats ? queueStats.total_sent : '—' },
           ].map((stat) => (
@@ -255,7 +264,9 @@ export function EmailDeliveryModule({
       {/* Email Delivery Audit History Table */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="font-orbitron text-base font-bold text-white">Email Delivery Audit History ({total})</h3>
+          <h3 className="font-orbitron text-base font-bold text-white">
+            Email Delivery Audit History ({total})
+          </h3>
           <p className="text-xs text-[#BCAEFF]">
             Paginated team-leader delivery logs, error tracking, and retry controls.
           </p>
@@ -270,9 +281,8 @@ export function EmailDeliveryModule({
             }}
             className="rounded-xl border border-[#8B75FF]/30 bg-[#090814] px-3 py-2 text-xs text-white"
           >
-            <option value="all">All Email Stages</option>
-            <option value="registration_acknowledgement">Stage 1 · Registration Received</option>
-            <option value="ctf_credentials">Stage 2 · Payment Confirmed &amp; Creds</option>
+            <option value="all">All email types</option>
+            <option value="registration_acknowledgement">Registration confirmation</option>
           </select>
           <select
             value={statusFilter}
@@ -283,7 +293,10 @@ export function EmailDeliveryModule({
             className="rounded-xl border border-[#8B75FF]/30 bg-[#090814] px-3 py-2 text-xs text-white"
           >
             <option value="all">All Queue States</option>
-            <option value="queued">Queued</option>
+            <option value="queued">Pending</option>
+            <option value="processing">Processing</option>
+            <option value="deferred">Deferred</option>
+            <option value="uncertain">Uncertain</option>
             <option value="sent">Sent</option>
             <option value="failed">Failed</option>
           </select>
@@ -322,9 +335,7 @@ export function EmailDeliveryModule({
                     </div>
                   </td>
                   <td className="p-3.5 font-mono text-[11px]">
-                    {item.email_type === 'registration_acknowledgement'
-                      ? 'Stage 1 · Received'
-                      : 'Stage 2 · Creds'}
+                    {item.email_type === 'registration_acknowledgement' ? 'Confirmation' : 'Historical'}
                   </td>
                   <td className="p-3.5 text-[#BCAEFF]">{item.recipient_email}</td>
                   <td className="p-3.5">
@@ -332,19 +343,23 @@ export function EmailDeliveryModule({
                   </td>
                   <td className="p-3.5 font-mono">{item.attempts}</td>
                   <td className="p-3.5 font-mono text-[#BCAEFF]">
-                    {item.sent_at ? new Date(item.sent_at).toLocaleString() : '—'}
+                    {item.sent_at
+                      ? new Date(item.sent_at).toLocaleString('en-IN', {
+                          timeZone: 'Asia/Kolkata',
+                          timeZoneName: 'short',
+                        })
+                      : '—'}
                   </td>
                   <td className="max-w-xs truncate p-3.5 text-rose-300">{item.last_error || '—'}</td>
                   <td className="p-3.5 text-right">
-                    {item.status === 'failed' && item.email_type === 'ctf_credentials' && item.team_id ? (
+                    {item.status === 'uncertain' && canManage ? (
                       <button
                         type="button"
-                        disabled={busy !== null}
-                        onClick={() => void handleRetryTeamCredential(item.team_id!)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-300 hover:bg-amber-500/20 disabled:opacity-50"
+                        disabled={!!busy}
+                        className="text-amber-300 underline"
+                        onClick={() => void checkReceipt(item.id)}
                       >
-                        <RotateCcw className="h-3 w-3" />
-                        Retry Leader Email
+                        Check receipt
                       </button>
                     ) : (
                       <span className="text-[11px] text-[#BCAEFF]/50">—</span>

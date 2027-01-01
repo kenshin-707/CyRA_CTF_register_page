@@ -16,11 +16,11 @@ function makeFile(name: string, type: string, sizeBytes = 1024): File {
 }
 
 describe('registration pricing and validation', () => {
-  it('calculates ₹250 per participant for sizes 1 to 4 and rejects out-of-bounds sizes', () => {
-    expect(calculateRegistrationFee(1)).toBe(250);
-    expect(calculateRegistrationFee(2)).toBe(500);
-    expect(calculateRegistrationFee(3)).toBe(750);
-    expect(calculateRegistrationFee(4)).toBe(1000);
+  it('calculates ₹200 per participant for sizes 1 to 4 and rejects out-of-bounds sizes', () => {
+    expect(calculateRegistrationFee(1)).toBe(200);
+    expect(calculateRegistrationFee(2)).toBe(400);
+    expect(calculateRegistrationFee(3)).toBe(600);
+    expect(calculateRegistrationFee(4)).toBe(800);
     expect(() => calculateRegistrationFee(0)).toThrow();
     expect(() => calculateRegistrationFee(5)).toThrow();
   });

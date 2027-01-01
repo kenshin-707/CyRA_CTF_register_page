@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Menu, Moon, Sun, UserPlus, X } from 'lucide-react';
+import { pdfMode } from '../registration/pdfMode';
 import type { ThemeMode } from '../hooks/useTheme';
 import { useNavigationHelpers, type HomeSectionId } from '../lib/navigation';
 
 interface NavbarProps {
+  eventMonth:string;
   theme: ThemeMode;
   onToggleTheme: () => void;
   activeSection: HomeSectionId;
@@ -17,6 +19,7 @@ const INACTIVE_LINK_CLASS =
   'text-deep-violet/85 hover:bg-raspberry/10 hover:text-raspberry dark:text-dark-lavender dark:hover:bg-raspberry/15 dark:hover:text-raspberry-rose';
 
 export function Navbar({
+  eventMonth,
   theme,
   onToggleTheme,
   activeSection,
@@ -31,6 +34,7 @@ export function Navbar({
   useEffect(() => {
     if (!mobileOpen) return;
     const onPointerDown = (e: PointerEvent) => {
+      if ((e.target as Element).closest('dialog')) return;
       if (mobileMenuRef.current && !mobileMenuRef.current.contains(e.target as Node) && !mobileMenuButtonRef.current?.contains(e.target as Node)) {
         setMobileOpen(false);
       }
@@ -62,6 +66,8 @@ export function Navbar({
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [mobileOpen]);
+
+  useEffect(() => setMobileOpen(false), [location.pathname]);
 
   const isRegisterRoute = location.pathname === '/register';
   const isRulesRoute = location.pathname === '/rules';
@@ -103,7 +109,7 @@ export function Navbar({
                 CyRA <span className="text-raspberry dark:text-raspberry-rose">CTF 1.0</span>
               </div>
               <div className="font-jp text-[10px] tracking-widest text-deep-violet/70 dark:text-dark-lavender/80">
-                JAN 2027
+                {eventMonth}
               </div>
             </div>
           </a>
@@ -177,13 +183,15 @@ export function Navbar({
             {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
 
-          <Link
-            to="/register"
-            onClick={handleRegisterClick}
-            className="hidden shrink-0 whitespace-nowrap rounded-xl bg-indigo-brand px-4 py-2 font-orbitron text-xs font-bold uppercase tracking-wider text-white shadow-sm transition hover:bg-raspberry hover:shadow-raspberry-glow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/50 dark:bg-indigo-brand dark:hover:bg-raspberry-bright sm:inline-flex"
-          >
-            Register Now
-          </Link>
+          {!(pdfMode && location.pathname === '/register') && (
+            <Link
+              to="/register"
+              onClick={handleRegisterClick}
+              className="hidden shrink-0 whitespace-nowrap rounded-xl bg-indigo-brand px-4 py-2 font-orbitron text-xs font-bold uppercase tracking-wider text-white shadow-sm transition hover:bg-raspberry hover:shadow-raspberry-glow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/50 dark:bg-indigo-brand dark:hover:bg-raspberry-bright sm:inline-flex"
+            >
+              Register Now
+            </Link>
+          )}
 
           <button
             type="button"

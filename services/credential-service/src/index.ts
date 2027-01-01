@@ -1,3 +1,7 @@
+import { authRouter, AuthFailure } from './security/auth.js';
+import { freshSchema } from './config/schema.js';
+import { pdfDriveFromEnv } from './pdf/storage.js';
+import { createPdfRouter } from './pdf/routes.js';
 import cors from 'cors';
 import 'dotenv/config';
 import express, { type NextFunction, type Request, type Response } from 'express';
@@ -10,23 +14,24 @@ import { adminRouter } from './routes/admin.js';
 import { credentialsRouter } from './routes/credentials.js';
 import { emailsRouter } from './routes/emails.js';
 import { publicRouter } from './routes/public.js';
-import {
-  isAppsScriptConfigured,
-  isEmailAppsScriptConfigured,
-} from './services/googleAppsScriptService.js';
-
 export function createApp() {
   const env = getEnv();
+  if (!freshSchema()) throw Error('Fresh schema required');
   const app = express();
 
   app.set('trust proxy', 1);
   app.use(helmet());
+  app.use((_req, res, next) => {
+    res.set('Cache-Control', 'private, no-store');
+    next();
+  });
   app.use(
     cors({
       origin: env.corsOrigins,
       methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'X-Queue-Secret'],
-    })
+      exposedHeaders: ['Retry-After'],
+      allowedHeaders: ['Content-Type', 'X-Pdf-Session'],
+    }),
   );
   app.use(express.json({ limit: '1mb' }));
 
@@ -45,33 +50,83 @@ export function createApp() {
   });
 
   const healthHandler = (_req: Request, res: Response) => {
-    res.json({
-      ok: true,
-      service: 'cyra-ctf-backend',
-      database: 'supabase',
-      storage: isAppsScriptConfigured() ? 'google_apps_script_drive' : 'unconfigured',
-      emailTransport: isEmailAppsScriptConfigured() ? 'google_apps_script_mail' : 'resend',
-      keyVersion: env.activeKeyVersion,
-      emailDailyLimit: env.emailDailyLimit,
-      timestamp: new Date().toISOString(),
-    });
+    if (freshSchema()) {
+      res.json({
+        ok: true,
+        service: 'cyra-ctf-backend',
+        database: 'supabase',
+        mode: 'fresh',
+        storage: 'pdf-drive-configured',
+        payment: 'unavailable',
+        keyVersion: env.activeKeyVersion,
+      });
+      return;
+    }
   };
 
   app.get('/health', healthHandler);
   app.get('/api/health', healthHandler);
 
-  app.use('/api/public', standardLimiter, publicRouter);
+  if (freshSchema()) {
+    // Explicitly exclude all historical write paths, even for authenticated admins.
+    const enabled =
+      /^\/api\/(auth\/(login|session|refresh|logout|verify-password)|public\/(stats|timeline|check-availability)|pdf\/(admin|status|finish|upload)|admin\/(users(\/[a-f0-9-]{36}\/active)?|teams\/export|event-config|timeline|dashboard-summary|teams(\/[a-f0-9-]{36})?|audit-logs)|credentials\/(export-audit|statuses|provisioning|export-csv|reveal)|emails\/(queue-stats|audit|switch|run|tick|retry|inspect))$/;
+    app.use((req, res, next) => {
+      res.set('Cache-Control', 'private, no-store');
+      if (!enabled.test(req.path)) {
+        res.sendStatus(404);
+        return;
+      }
+      next();
+    });
+    const authLimit = (max: number) =>
+      rateLimit({
+        windowMs: 60000,
+        max,
+        standardHeaders: true,
+        legacyHeaders: false,
+        message: { code: 'limited', error: 'Too many requests. Wait a minute and retry.' },
+      });
+    app.use(
+      [
+        '/api/auth/login',
+        '/api/auth/verify-password',
+        '/api/credentials/reveal',
+        '/api/credentials/export-csv',
+      ],
+      authLimit(15),
+    );
+    app.use('/api/auth', authLimit(90), authRouter);
+    app.use('/api/admin/teams/export', exportLimiter);
+    app.use('/api/pdf', standardLimiter, createPdfRouter(pdfDriveFromEnv(process.env), []));
+  }
+  // Independent budgets keep page refreshes separate from availability and paid recovery.
+  const publicLimit = (max: number) =>
+    rateLimit({
+      windowMs: 60000,
+      max,
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: { error: 'Too many requests. Please wait before retrying.' },
+    });
+  app.use(['/api/public/stats', '/api/public/timeline'], publicLimit(300));
+  app.use('/api/public/check-availability', publicLimit(180));
+  app.use('/api/public', publicRouter);
   app.use('/api/admin', standardLimiter, adminRouter);
   app.use('/api/credentials/export-csv', exportLimiter);
   app.use('/api/credentials', standardLimiter, credentialsRouter);
   app.use('/api/emails', standardLimiter, emailsRouter);
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (err instanceof AuthFailure) {
+      res.status(err.status).json({ code: err.code, error: err.message });
+      return;
+    }
     if (err instanceof multer.MulterError) {
       res.status(400).json({
         error:
           err.code === 'LIMIT_FILE_SIZE'
-            ? 'Uploaded file exceeds the 2 MB size limit'
+            ? 'Uploaded file exceeds the PDF size limit'
             : `Upload error: ${err.message}`,
       });
       return;
@@ -86,21 +141,30 @@ export function createApp() {
     }
 
     const message = err instanceof Error ? err.message : 'Internal server error';
-    console.error('[cyra-backend]', err);
-    res.status(500).json({ error: message });
+    if (/^\/api\/(admin|auth|credentials|emails)\//.test(_req.path)) {
+      res
+        .status(503)
+        .json({
+          code: 'unavailable',
+          error: 'Administrator service unavailable. Please try again shortly.',
+        });
+      return;
+    }
+    console.error('[cyra-backend] request failed');
+    res
+      .status(500)
+      .json({
+        error:
+          freshSchema() || _req.originalUrl.startsWith('/api/public/')
+            ? 'Unable to confirm your registration. Please check your details and try again.'
+            : message,
+      });
   });
 
   return app;
 }
 
-const isMainServer = !process.env.VERCEL && process.env.NODE_ENV !== 'test';
-
-if (isMainServer) {
+if (!process.env.VERCEL && process.env.NODE_ENV !== 'test') {
   const env = getEnv();
-  const app = createApp();
-  app.listen(env.port, '0.0.0.0', () => {
-    console.log(
-      `[cyra-backend] Listening on port ${env.port} (Supabase + Google Drive + Resend, emailDailyLimit=${env.emailDailyLimit})`
-    );
-  });
+  createApp().listen(env.port, env.nodeEnv === 'development' ? '127.0.0.1' : '0.0.0.0');
 }

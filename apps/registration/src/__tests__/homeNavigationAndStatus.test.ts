@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_EVENT_CONFIG,
+  DEFAULT_EVENT_CONFIG as base,
   DEFAULT_TIMELINE_EVENTS,
   formatTimelineEventTimeLabel,
   sortAndNormalizeTimelineEvents,
@@ -14,6 +14,7 @@ import {
   LIVE_STATS_THRESHOLD,
 } from '../sections/HeroSection';
 
+const DEFAULT_EVENT_CONFIG={...base,registration_open:true,closure_reason:'open' as const,registration_opens_at:'2000-01-01',registration_closes_at:'2099-01-01'};
 function makeStats(overrides: Partial<PublicRegistrationStats>): PublicRegistrationStats {
   return {
     registration_status: 'open',
@@ -41,8 +42,8 @@ describe('hero registration visibility, centralized closure, and static rules', 
 
     const unloaded = getHeroRegistrationSummary(DEFAULT_EVENT_CONFIG, null);
     expect(unloaded.showLiveStats).toBe(false);
-    expect(unloaded.statusBadge).toBe('STATUS: OPEN');
-    expect(unloaded.statusLabel).toBe('OPEN');
+    expect(unloaded.statusBadge).toBe('STATUS: CLOSED');
+    expect(unloaded.statusLabel).toBe('CLOSED');
 
     const belowThreshold = getHeroRegistrationSummary(
       DEFAULT_EVENT_CONFIG,
@@ -161,11 +162,11 @@ describe('hero registration visibility, centralized closure, and static rules', 
 
     expect(DEFAULT_TIMELINE_EVENTS).toHaveLength(6);
     const [regOpens, regCloses, qualStart, qualEnd, finals, ceremony] = DEFAULT_TIMELINE_EVENTS;
-    expect(formatTimelineEventTimeLabel(regOpens)).toBe('15 December 2026');
-    expect(formatTimelineEventTimeLabel(regCloses)).toContain('5 January 2027');
+    expect(formatTimelineEventTimeLabel(regOpens)).toBe('To be announced');
+    expect(formatTimelineEventTimeLabel(regCloses)).toBe('To be announced');
     expect(qualStart.description).toContain('Threat Intel');
-    expect(qualEnd.date).toBe('2027-01-10');
-    expect(formatTimelineEventTimeLabel(finals)).toContain('23 January 2027');
+    expect(qualEnd.date).toBe('');
+    expect(formatTimelineEventTimeLabel(finals)).toBe('To be announced');
     expect(finals.description).not.toContain('Sree Sakthi');
     expect(ceremony.badge).toBe('Venue: Seminar Hall');
     expect(ceremony.description).toContain('Prize Pool');
@@ -181,6 +182,6 @@ describe('hero registration visibility, centralized closure, and static rules', 
     ]);
     expect(reordered[0].key).toBe('award_ceremony');
     expect(reordered[0].visible).toBe(false);
-    expect(reordered[1].date).toBe('2026-12-20');
+    expect(reordered.find(e=>e.key==='registration_opens')?.date).toBe('2026-12-20');
   });
 });

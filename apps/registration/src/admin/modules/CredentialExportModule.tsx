@@ -48,6 +48,7 @@ export function CredentialExportModule({
     } catch (err) {
       onNotice('err', err instanceof Error ? err.message : 'Credential export failed');
     } finally {
+      setAdminPassword('');
       setBusy(false);
     }
   };
@@ -158,7 +159,7 @@ export function CredentialExportModule({
               {auditLogs.map((log) => (
                 <tr key={log.id}>
                   <td className="py-2.5 pr-3 font-mono text-[#BCAEFF]">
-                    {new Date(log.created_at).toLocaleString()}
+                    {new Date(log.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', timeZoneName: 'short' })}
                   </td>
                   <td className="py-2.5 pr-3 text-white">{log.exporter_email}</td>
                   <td className="py-2.5 pr-3 font-mono font-bold text-[#FF9FCA]">{log.record_count}</td>

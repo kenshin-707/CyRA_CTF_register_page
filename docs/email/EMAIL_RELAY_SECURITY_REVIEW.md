@@ -1,0 +1,19 @@
+# Email relay security review
+
+## Authorization and data flow
+
+The only outbound payload is the existing paidConfirmation template with a single validated leader address. The database checks the completed order, verified payment, approved team and matching queue recipient. The service checks ordered roster size before rendering the event schedule and Discord link. HTML is escaped. No password, credential record, proof, attachment, copy recipient or arbitrary sender field is provided. Team names and member names remain personal data. Restrict queue audit and mailbox access.
+
+The existing session, CSRF and active role checks apply on every admin request. Reviewers can read queue state only. Admins and super admins can request changes. The scheduler has a separate constant-time bearer check on one fixed POST path. It cannot set recipients, change the switch or supply content. Keep the worker token out of URLs and logs. Relay URL and keys stay on the server. The mail signing key and scheduler key must differ from storage and application keys.
+
+Signing uses the existing canonical JSON and SHA-256 HMAC request format. The relay checks freshness within five minutes, signature and effective sender before recording replay IDs under a script lock. Twelve rotating minute buckets cover clock skew in both directions. A busy lock returns a signed non-dispatch response. The reply proof covers the original signature, request ID, operation and result. The client verifies the proof in constant time and checks bounds. Requests use verified HTTPS with one restricted Google result redirect. There is no redirect forwarding of the signed POST or worker bearer. Queue errors are fixed descriptions. No provider exception text is copied into the queue.
+
+## Durable state and residual risks
+
+The database enforces one queue row per team. An advisory transaction lock protects the quota check and oldest-due claim. Each processing attempt has a unique claim token. The previous batch grant and direct service-role queue updates are removed. New security-definer functions pin their search paths and restrict execution to the backend role and database owner. RLS remains enabled.
+
+The relay serializes the quota reservation and MailApp call. The durable delivery key is a SHA-256 digest of the queue idempotency key. It stores an uncertain marker before submission and sent after acceptance. Losing the response triggers a signed status-only lookup. Unconfirmed results remain quarantined. Expired processing claims move to uncertain on a later enabled claim after five minutes. A late worker cannot overwrite a newer claim. Only a signed sent result is accepted by the backend reconciliation action. A positive later reconciliation records the observation time, which may be later than the actual send.
+
+Exactly-once inbox delivery cannot be guaranteed by MailApp. A crash before the send after reserving a marker can suppress a legitimate submission. A crash after submission can leave no conclusive receipt. These cases require operator review. Sent means the send call returned successfully. There is no inbox, bounce or read tracking. Never clear uncertain markers to force a retry.
+
+The rolling ledger retains at most 95 recent reservations. Script properties also retain one delivery marker per attempted team. Review [Google service quotas](https://developers.google.com/apps-script/guides/services/quotas) and storage before reuse across events. A property store has a finite 500 KB limit. Retain records across deployments and key rotation. Approve a retention and reconciliation plan before any archival. Do not copy the script into another project, which would split its lock and ledger. Other uses of the Gmail account consume provider quota independently. Keep the account dedicated and monitor trigger failures. MailApp quota and the restricted production sender still need authorized live validation.

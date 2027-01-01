@@ -202,10 +202,10 @@ export function PaymentsModule({
                   <td className="p-3.5 font-mono text-white">{team.transaction_id}</td>
                   <td className="p-3.5">
                     <strong>₹{team.expected_amount_inr}</strong>{' '}
-                    <span className="text-[#BCAEFF]">({team.team_size} × ₹250)</span>
+                    <span className="text-[#BCAEFF]">({team.team_size} × ₹{team.expected_amount_inr / team.team_size})</span>
                   </td>
                   <td className="p-3.5 font-mono text-[11px] text-[#BCAEFF]">
-                    {new Date(team.created_at).toLocaleDateString()}
+                    {new Date(team.created_at).toLocaleDateString('en-IN', {timeZone:'Asia/Kolkata'})}
                   </td>
                   <td className="p-3.5">
                     <StatusBadge status={team.payment_status} />
@@ -222,7 +222,8 @@ export function PaymentsModule({
                       </button>
                       <button
                         type="button"
-                        disabled={busyId === team.id || team.payment_status === 'approved'}
+                        disabled={busyId === team.id || team.payment_status === 'approved' ||
+                      !['submitted', 'payment_pending', 'payment_verified'].includes(String(team.upload_status))}
                         onClick={() => void handleConfirmPayment(team)}
                         className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
                       >

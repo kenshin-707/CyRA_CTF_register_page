@@ -98,7 +98,8 @@ export function validateUploadFile(
 
 export function validateParticipantsStep(
   participants: ParticipantFormInput[],
-  teamCategory: TeamCategory = 'external'
+  teamCategory: TeamCategory = 'external',
+  teamPdf = false
 ): string[] {
   const errors: string[] = [];
   const usernames = new Set<string>();
@@ -136,7 +137,7 @@ export function validateParticipantsStep(
     }
 
     const fileErr = validateUploadFile(p.college_id_file, ALLOWED_ID_MIME_TYPES, `${label} College ID`);
-    if (fileErr) errors.push(fileErr);
+    if (!teamPdf && fileErr) errors.push(fileErr);
   });
 
   return errors;
