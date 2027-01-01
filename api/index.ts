@@ -30,9 +30,9 @@ export default function handler(req: IncomingMessage, res: ServerResponse) {
 
     const app = getApp();
     return app(req as Parameters<typeof app>[0], res as Parameters<typeof app>[1]);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'Backend initialization failed';
-    console.error('[cyra-vercel-api]', err);
+  } catch {
+    const message = 'Backend initialization failed';
+    console.error('[cyra-vercel-api] Backend initialization failed');
     if (!res.headersSent) {
       res.statusCode = 500;
       res.setHeader('Content-Type', 'application/json');

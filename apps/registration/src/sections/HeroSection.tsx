@@ -1,3 +1,5 @@
+import { FEE_PER_PARTICIPANT_INR } from '../lib/constants';
+import {labels,ist,windowState} from '../lib/schedule';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowRight, CalendarDays, Compass, CreditCard, Terminal, Users } from 'lucide-react';
@@ -7,13 +9,6 @@ import { useNavigationHelpers, type HomeSectionId } from '../lib/navigation';
 import type { EventConfig, PublicRegistrationStats } from '../lib/types';
 
 export const LIVE_STATS_THRESHOLD = 100;
-
-function formatEventDate(value: string, options: Intl.DateTimeFormatOptions = {}) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? 'To be announced'
-    : new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', ...options }).format(date);
-}
 
 export interface HeroRegistrationSummary {
   registrationStatus: 'open' | 'manual_closed' | 'deadline_reached' | 'capacity_reached';
@@ -41,19 +36,8 @@ export function getHeroRegistrationSummary(
     stats?.remaining_participants ?? maxParticipants - totalParticipants
   );
 
-  // Derive centralized status when stats loaded, fallback safely to config in offline preview
-  let registrationStatus: 'open' | 'manual_closed' | 'deadline_reached' | 'capacity_reached' =
-    stats?.registration_status ?? 'open';
-  if (!stats) {
-    const deadlineMs = Date.parse(config.registration_closes_at);
-    const isDeadlinePassed = Number.isFinite(deadlineMs) && Date.now() > deadlineMs;
-    if (!config.registration_open || config.closure_reason === 'manual_closed') {
-      registrationStatus = 'manual_closed';
-    } else if (isDeadlinePassed) {
-      registrationStatus = 'deadline_reached';
-    }
-  }
-
+  const registrationStatus = !stats || !config.registration_open || config.closure_reason==='manual_closed'
+    ? 'manual_closed' : stats.registration_status==='open'?windowState(config):stats.registration_status;
   const showCounts =
     registrationStatus !== 'manual_closed' && (stats?.show_counts ?? true);
   const isClosed = registrationStatus !== 'open';
@@ -154,7 +138,7 @@ export function HeroSection({
             </h3>
 
             <p className="mt-5 max-w-2xl text-base leading-relaxed text-deep-violet/80 dark:text-dark-lavender/90 sm:text-lg">
-              Test your cybersecurity skills in a 24-hour online Jeopardy CTF and compete for a place in the on-campus King of the Hill offline finals in January 2027.
+              Test your cybersecurity skills in a {labels(config).duration} online Jeopardy CTF and compete for a place in the on-campus King of the Hill offline finals on {ist(config.finals_start_at)}.
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-4">
@@ -163,7 +147,7 @@ export function HeroSection({
                 onClick={handleRegisterClick}
                 className="group inline-flex items-center gap-2.5 rounded-xl bg-indigo-brand px-7 py-3.5 font-orbitron text-sm font-bold uppercase tracking-wider text-white shadow-cyber-glow transition hover:-translate-y-0.5 hover:bg-raspberry hover:shadow-raspberry-glow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/50 dark:bg-indigo-brand dark:hover:bg-raspberry-bright dark:hover:shadow-raspberry-dark-glow"
               >
-                {isClosed ? 'CLOSED' : 'Register Now'}
+                {!stats ? 'Registration' : isClosed ? 'CLOSED' : 'Register Now'}
                 <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
               </Link>
 
@@ -179,9 +163,9 @@ export function HeroSection({
 
             <div className="mt-8 grid max-w-3xl grid-cols-2 gap-3 sm:grid-cols-4" aria-label="Event information">
               {[
-                { icon: CalendarDays, label: 'Qualifiers', value: `${formatEventDate(config.qualifiers_start_at)} – ${formatEventDate(config.qualifiers_end_at)}` },
+                { icon: CalendarDays, label: 'Qualifiers', value: labels(config).qualifiers },
                 { icon: Terminal, label: 'Format', value: 'Online Jeopardy + offline KoTH' },
-                { icon: CreditCard, label: 'Entry fee', value: `₹${config.fee_per_participant_inr || 250}/person` },
+                { icon: CreditCard, label: 'Entry fee', value: `₹${config.fee_per_participant_inr ?? FEE_PER_PARTICIPANT_INR}/person` },
                 { icon: Users, label: 'Team size', value: `${config.min_team_size || 1}–${config.max_team_size || 4} members` },
               ].map(({ icon: Icon, label, value }) => (
                 <div key={label} className="rounded-xl border border-white/55 bg-white/65 px-3 py-3 backdrop-blur-md dark:border-white/10 dark:bg-[#11101B]/70">
@@ -213,16 +197,16 @@ export function HeroSection({
                       : 'border-raspberry/35 bg-raspberry/10 text-raspberry dark:border-raspberry-bright/45 dark:bg-raspberry/20 dark:text-raspberry-rose'
                   }`}
                 >
-                  {statusBadge}
+                  {stats ? statusBadge : 'STATUS: UNCONFIRMED'}
                 </span>
               </div>
 
-              {showLiveStats ? (
+              {!stats ? <p className="mt-4 text-sm">Registration availability is unconfirmed.</p> : showLiveStats ? (
                 <>
                   {isClosed && (
                     <div className="mt-4 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-xs font-semibold text-rose-700 dark:text-rose-200">
                       {registrationStatus === 'deadline_reached'
-                        ? `Registration closed on ${formatEventDate(config.registration_closes_at)}.`
+                        ? `Registration closed on ${ist(config.registration_closes_at)}.`
                         : registrationStatus === 'capacity_reached'
                           ? 'Registration closed: participant capacity reached.'
                           : `Registration is ${statusLabel.toLowerCase()} by the organizing team.`}
@@ -278,11 +262,11 @@ export function HeroSection({
                     <p className="text-sm font-medium leading-relaxed text-deep-violet dark:text-dark-text">
                       {isClosed
                         ? registrationStatus === 'deadline_reached'
-                          ? `Registration closed on ${formatEventDate(config.registration_closes_at)}.`
+                          ? `Registration closed on ${ist(config.registration_closes_at)}.`
                           : registrationStatus === 'capacity_reached'
                             ? 'Registration is closed because participant capacity has been reached.'
                             : 'Registration is currently closed by the organizing team.'
-                        : `Registration is open until ${formatEventDate(config.registration_closes_at)}. Teams can have ${config.min_team_size || 1}–${config.max_team_size || 4} members.`}
+                        : `Registration is open until ${ist(config.registration_closes_at)}. Teams can have ${config.min_team_size || 1}–${config.max_team_size || 4} members.`}
                     </p>
                   </div>
                   {showCounts && (

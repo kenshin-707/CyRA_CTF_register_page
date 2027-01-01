@@ -651,7 +651,7 @@ export function CalligraphyLoader({ visible, onComplete }: CalligraphyLoaderProp
               className="mt-4 flex flex-col items-center gap-1.5 text-center"
             >
               <span className="font-orbitron text-xs font-bold uppercase tracking-[0.34em] text-[#0D0D12] sm:text-sm">
-                CyRA CTF 1.0 · January 2027
+                CyRA CTF 1.0
               </span>
               <p className="font-jp text-xs font-medium tracking-[0.18em] text-[#C80858]">
                 桜の戦場が待っている — The Battlefield of Sakura Awaits

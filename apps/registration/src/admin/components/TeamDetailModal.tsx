@@ -1,3 +1,4 @@
+import { freshSchema } from '../../registration/pdfMode';
 import { useEffect, useState } from 'react';
 import {
   CheckCircle2,
@@ -78,7 +79,7 @@ export function TeamDetailModal({
   const payment = (
     Array.isArray(team?.payments) ? team?.payments[0] : team?.payments
   ) as PaymentRecord | undefined;
-  const docs: RegistrationDocumentRecord[] = team?.registration_documents ?? [];
+  const docs: RegistrationDocumentRecord[] = [];
   const history: RegistrationHistoryRecord[] = detail?.history ?? [];
   const emails: EmailAuditRecord[] = detail?.emails ?? [];
 
@@ -179,7 +180,7 @@ export function TeamDetailModal({
               <div>
                 <div className="font-mono text-xs font-bold text-[#FF9FCA]">
                   {team.registration_reference} · {team.team_category.toUpperCase()} · Registered{' '}
-                  {new Date(team.created_at).toLocaleString()}
+                  {new Date(team.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', timeZoneName: 'short' })}
                 </div>
                 <h3 className="mt-0.5 font-orbitron text-xl font-bold text-white">
                   {team.team_name}{' '}
@@ -212,7 +213,7 @@ export function TeamDetailModal({
                 <div className="flex justify-between">
                   <span className="text-[#BCAEFF]">Calculated Fee</span>
                   <strong className="text-[#FF9FCA]">
-                    ₹{team.expected_amount_inr} ({team.team_size} × ₹250)
+                    ₹{team.expected_amount_inr} ({team.team_size} × ₹{team.expected_amount_inr / team.team_size})
                   </strong>
                 </div>
                 <div className="flex items-center justify-between">
@@ -226,11 +227,11 @@ export function TeamDetailModal({
                 {payment?.verified_at && (
                   <div className="flex justify-between text-[11px] text-emerald-300">
                     <span>Verified At</span>
-                    <span>{new Date(payment.verified_at).toLocaleString()}</span>
+                    <span>{new Date(payment.verified_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', timeZoneName: 'short' })}</span>
                   </div>
                 )}
 
-                <div className="pt-2">
+                {!freshSchema && <div className="pt-2">
                   {(() => {
                     const paymentDoc = findActiveDoc('payment_proof');
                     return paymentDoc ? (
@@ -251,7 +252,7 @@ export function TeamDetailModal({
                       <span className="text-rose-300">No payment proof uploaded yet</span>
                     );
                   })()}
-                </div>
+                </div>}
               </div>
 
               {/* Payment Confirmation & Review Decision */}
@@ -260,6 +261,7 @@ export function TeamDetailModal({
                   <ShieldCheck className="h-4 w-4 text-[#FF9FCA]" />
                   Finance Confirmation &amp; Credentials
                 </div>
+                {!freshSchema && <>
                 <textarea
                   rows={2}
                   value={notes}
@@ -270,7 +272,8 @@ export function TeamDetailModal({
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    disabled={busy || team.payment_status === 'approved'}
+                    disabled={busy || team.payment_status === 'approved' ||
+                      !['submitted', 'payment_pending', 'payment_verified'].includes(String(team.upload_status))}
                     onClick={() => void handleConfirmPayment()}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
                   >
@@ -290,6 +293,7 @@ export function TeamDetailModal({
                   </button>
                 </div>
 
+                </>}
                 {emails.length > 0 && (
                   <div className="border-t border-[#8B75FF]/15 pt-2">
                     <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#BCAEFF]">
@@ -350,7 +354,7 @@ export function TeamDetailModal({
                             </div>
                           </td>
                           <td className="p-3">
-                            {idDoc ? (
+                            {freshSchema ? 'Team PDF' : idDoc ? (
                               <div className="flex items-center gap-2">
                                 <StatusBadge status={idDoc.verification_status} />
                                 <button
@@ -372,7 +376,7 @@ export function TeamDetailModal({
                             )}
                           </td>
                           <td className="p-3 text-right">
-                            <button
+                            {!freshSchema && (<button
                               type="button"
                               disabled={busy}
                               onClick={() => void handleRemoveParticipant(p.id, p.full_name)}
@@ -380,7 +384,7 @@ export function TeamDetailModal({
                             >
                               <Trash2 className="h-3 w-3" />
                               Remove
-                            </button>
+                            </button>)}
                           </td>
                         </tr>
                       );
@@ -408,7 +412,7 @@ export function TeamDetailModal({
                       {h.notes && <div className="text-[#BCAEFF]/80">{h.notes}</div>}
                     </div>
                     <div className="font-mono text-[11px] text-[#BCAEFF]/70">
-                      {new Date(h.created_at).toLocaleString()}
+                      {new Date(h.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', timeZoneName: 'short' })}
                     </div>
                   </div>
                 ))}

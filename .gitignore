@@ -1,31 +1,46 @@
-# Dependencies
 node_modules/
 .pnp
 .pnp.js
-
-# Builds
 dist/
 build/
+coverage/
 .vite/
+.cache/
 *.tsbuildinfo
-
-# Environment files
+__pycache__/
+*.pyc
+.vercel/
 .env
 .env.*
+*.env
+*.env.*
 !.env.example
-
-# Logs
-logs/
+.local-backups/
+.local-pdf-private/
+test_folder/
+*.pdf
+import.sql
+drive-batches/
+optimized-matrix/
+*.pem
+*.crt
+*.key
+*.pfx
+*.p12
+*.jks
+.clasp*.json
+*service-account*.json
 *.log
-npm-debug.log*
-
-# OS / IDE
+logs/
+*.tmp
+*.bak
+*.swp
+*.tar
+*.tgz
+.ub-tmp/
+.fresh-*/
 .DS_Store
 .vscode/
 .idea/
-
-# Supabase local temp
 supabase/.temp/
-
-# Local-only dev launcher (never push to GitHub)
 local_host.py

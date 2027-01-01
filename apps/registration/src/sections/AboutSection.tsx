@@ -1,8 +1,10 @@
+import { FEE_PER_PARTICIPANT_INR } from '../lib/constants';
+import {labels} from '../lib/schedule';
 import { Award, Cpu, Flag, IndianRupee, Layers, ShieldCheck, Users } from 'lucide-react';
 import type { EventConfig } from '../lib/types';
 
 export function AboutSection({ config }: { config?: EventConfig }) {
-  const feePerParticipant = config?.fee_per_participant_inr ?? 250;
+  const feePerParticipant = config?.fee_per_participant_inr ?? FEE_PER_PARTICIPANT_INR;
   const minTeamSize = config?.min_team_size ?? 1;
   const maxTeamSize = config?.max_team_size ?? 4;
   const maxFee = feePerParticipant * maxTeamSize;
@@ -33,7 +35,7 @@ export function AboutSection({ config }: { config?: EventConfig }) {
               </div>
               <div>
                 <span className="font-mono text-xs font-semibold uppercase tracking-widest text-raspberry dark:text-raspberry-rose">
-                  January 9 – 10, 2027
+                  {labels(config).qualifiers}
                 </span>
                 <h3 className="font-orbitron text-xl font-bold text-deep-violet dark:text-dark-text">
                   Round 1: Jeopardy — Online Qualifiers
@@ -41,7 +43,7 @@ export function AboutSection({ config }: { config?: EventConfig }) {
               </div>
             </div>
             <p className="mt-4 text-sm leading-relaxed text-deep-violet/80 dark:text-dark-lavender">
-              24-hour remote Jeopardy format spanning Web, PWN, Reverse Engineering (RE), Cryptography, Linux, Forensics, OSINT, Misc, and Threat Intelligence. Top squads qualify for the live finals.
+              {labels(config).duration} remote Jeopardy format spanning Web, PWN, Reverse Engineering (RE), Cryptography, Linux, Forensics, OSINT, Misc, and Threat Intelligence. Top squads qualify for the live finals.
             </p>
           </div>
 
@@ -52,7 +54,7 @@ export function AboutSection({ config }: { config?: EventConfig }) {
               </div>
               <div>
                 <span className="font-mono text-xs font-semibold uppercase tracking-widest text-raspberry dark:text-raspberry-rose">
-                  January 23, 2027
+                  {labels(config).finals}
                 </span>
                 <h3 className="font-orbitron text-xl font-bold text-deep-violet dark:text-dark-text">
                   Round 2: King of the Hill — Offline Finals
@@ -70,7 +72,7 @@ export function AboutSection({ config }: { config?: EventConfig }) {
             <Award className="mt-0.5 h-6 w-6 shrink-0 text-raspberry dark:text-raspberry-rose" />
             <div>
               <h4 className="font-orbitron text-base font-bold text-deep-violet dark:text-dark-text">
-                Cash Awards &amp; Certificates
+                Cash Awards &amp; Certificates · {labels(config).awards}
               </h4>
               <p className="mt-1 text-sm text-deep-violet/80 dark:text-dark-lavender">
                 Top-performing teams will receive cash awards along with certificates recognizing their participation and achievements in CyRA CTF 1.0.

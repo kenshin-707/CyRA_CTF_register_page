@@ -1,3 +1,4 @@
+import { pdfMode } from '../registration/pdfMode';
 import type { ReactNode } from 'react';
 import { Lock } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -10,38 +11,67 @@ export function PrivacyPage({ config }: { config: EventConfig }) {
 
   const sections: Array<{ title: string; body: ReactNode[] }> = [
     {
-      title: '1. Personal & Registration Information We Collect',
+      title: '1. Who is responsible',
       body: [
-        'When you submit a team registration for CyRA CTF 1.0, we collect the following participant and team information:',
-        '• Team details: team name, competition track (Internal or External), college name, team size, and payment transaction reference ID.',
-        '• Participant details: full name, email address, phone number, college name, and chosen CTF username for each team member.',
-        '• Uploaded verification documents: college ID card images for each participant and the payment confirmation screenshot or PDF receipt.',
+        `The CyRA Community organizing team at ${HOST_COLLEGE_NAME} manages registration for ${config.event_name}. Ask each team member for permission before entering their information or sharing their college ID.`,
       ],
     },
     {
-      title: '2. Why We Collect This Information',
+      title: '2. Information we use and why',
       body: [
-        'We collect this information solely to administer CyRA CTF 1.0, verify student eligibility and track classification (Internal vs. External), confirm payment transactions, generate and deliver individual CTFd login credentials, manage offline final check-ins and logistics, and coordinate certificates and awards.',
+        'We use the team name, category, college and team size to place the team in the right track. We collect each member’s name, college, CTF username, email address and phone number to manage participation, accounts and event communications.',
+        'As you type, the site checks team names, usernames and email addresses for duplicates. We use payment references, amounts and status to reconcile registrations. We also record acceptance of the terms and privacy policy.',
+        pdfMode
+          ? 'We use one team PDF to verify student eligibility. Include only the required IDs, one readable page per member in registration order.'
+          : 'We use college ID images for eligibility checks and payment proof for reconciliation.',
       ],
     },
     {
-      title: '3. Who Can Access Participant Information',
+      title: '3. Where information is stored',
       body: [
-        `Access to registration details and uploaded documents is restricted to authorized CyRA Community event administrators, student/staff coordinators, and designated reviewers acting on behalf of ${HOST_COLLEGE_NAME} through the protected administrator portal.`,
-        'Public visitors on the homepage cannot access individual participant records, uploaded IDs, payment screenshots, or platform credentials.',
+        pdfMode
+          ? 'Selecting a PDF checks and previews it on your device. The file stays in browser memory until the server confirms payment. Upload then starts automatically. If you close or reload the tab, you may need to select the original file again. The tab may keep a private recovery token in session storage.'
+          : 'The site sends verification documents through the registration service.',
+        'We store registration and payment records in Supabase. Google Drive holds verification documents privately. The registration service uses Google Apps Script to transfer documents.',
+        ...(pdfMode
+          ? [
+              'Supabase stores the document identifier, file size and integrity checksum. The service checks those details when confirming storage.',
+            ]
+          : []),
       ],
     },
     {
-      title: '4. Event Administration and Communication',
+      title: '4. Who can see your data',
       body: [
-        'Email addresses and phone numbers provided during registration are used to deliver registration confirmations, individual CTFd credentials, schedule notifications, verification follow-ups, and offline finale coordination.',
+        'The public site displays event information and aggregate counts. It does not publish participant lists, uploaded IDs or credentials. Availability checks can indicate that a name or email is already in use.',
+        pdfMode
+          ? 'Active reviewers can see registration details. Only authorized administrators and super administrators can retrieve the ID PDF through the portal. The service logs document access attempts. Storage and database operators with privileged access can also administer these systems.'
+          : 'Authorized organizers review registration details and documents through the protected administrator portal.',
       ],
     },
     {
-      title: '5. Organizer Contact for Data & Privacy Requests',
+      title: '5. Credentials and email',
+      body: [
+        pdfMode
+          ? 'Credentials are encrypted in storage and shown once at completion. Save the TXT file privately. Authorized administrators can retrieve or export credentials after password verification. These actions are audited. For recovery, the team leader should open a Discord support ticket and verify team identity.'
+          : 'Event administrators manage competition accounts and communicate account information to participants.',
+        pdfMode
+          ? 'When email delivery is enabled, the confirmation goes to the team leader through Resend. It does not include passwords.'
+          : 'We use contact details to send event and verification messages.',
+      ],
+    },
+    {
+      title: '6. Retention and deletion',
+      body: [
+        'Closing registration or finishing the event does not automatically delete IDs, registration records or logs. The organizers have not yet published a retention period or a schedule for removing backup copies.',
+        'To request access, corrections or deletion, contact the organizers with your team name and registration reference. Describe the record or document involved. Do not send passwords or ID images in a public channel. A request does not automatically erase records or downloaded copies.',
+      ],
+    },
+    {
+      title: '7. Contact the organizers',
       body: [
         <>
-          If you need corrections to your submitted participant information or wish to request removal of your registration data and uploaded documents, please contact the organizing team through our official communication channels:{' '}
+          For privacy requests, contact us through the{' '}
           {discordUrl ? (
             <a
               href={discordUrl}
@@ -56,7 +86,7 @@ export function PrivacyPage({ config }: { config: EventConfig }) {
               to="/contact"
               className="font-semibold text-raspberry underline dark:text-raspberry-rose"
             >
-              official CyRA Community Discord server
+              organizer contact directory
             </Link>
           )}
           , by email at{' '}
@@ -96,7 +126,8 @@ export function PrivacyPage({ config }: { config: EventConfig }) {
       </div>
 
       <p className="mt-4 text-sm leading-relaxed text-deep-violet/80 dark:text-dark-lavender">
-        This Privacy Policy explains how the CyRA Community ({HOST_COLLEGE_NAME}) collects, stores, uses, and manages participant data submitted for <strong>{config.event_name}</strong>.
+        This Privacy Policy explains how the CyRA Community ({HOST_COLLEGE_NAME}) collects, stores, uses,
+        and manages participant data submitted for <strong>{config.event_name}</strong>.
       </p>
 
       <div className="mt-8 space-y-5">

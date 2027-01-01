@@ -43,6 +43,7 @@ export interface TimelineEventItem {
 }
 
 export interface PublicRegistrationStats {
+  schedule?: Partial<EventConfig>;
   registration_status: RegistrationClosureReason;
   status_label: string;
   closure_reason: RegistrationClosureReason;
@@ -61,6 +62,7 @@ export interface PublicRegistrationStats {
 }
 
 export interface EventConfig {
+  registration_opens_at?: string;
   id: string;
   event_name: string;
   event_year: number;
@@ -303,7 +305,10 @@ export interface AdminUserRecord {
 export interface EmailQueueSummary {
   daily_limit: number;
   sent_today: number;
-  remaining_today: number;
+  remaining_today: number | null;
+  deferred: number;
+  uncertain: number;
+  relay_health: 'migration required' | 'disabled' | 'healthy' | 'unavailable';
   queued: number;
   processing: number;
   failed: number;
@@ -344,7 +349,7 @@ export interface EmailAuditRecord {
   participant_id: string | null;
   email_type: 'registration_acknowledgement' | 'ctf_credentials';
   recipient_email: string;
-  status: 'queued' | 'processing' | 'sent' | 'failed';
+  status: 'queued' | 'processing' | 'sent' | 'failed' | 'deferred' | 'uncertain';
   attempts: number;
   resend_message_id: string | null;
   last_error: string | null;

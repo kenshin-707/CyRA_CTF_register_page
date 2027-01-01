@@ -1,3 +1,4 @@
+import {ist} from '../lib/schedule';
 import { Link } from 'react-router-dom';
 import { ArrowRight, BedDouble, MessageSquare, Utensils } from 'lucide-react';
 import { useNavigationHelpers } from '../lib/navigation';
@@ -41,7 +42,7 @@ export function LogisticsSection({ config: _config }: { config?: EventConfig }) 
               Food
             </h3>
             <p className="mt-3 text-base leading-relaxed text-deep-violet/85 dark:text-dark-lavender">
-              Breakfast and lunch will be provided for teams on January 23.
+              Breakfast and lunch will be provided for teams at the finals starting {ist(_config?.finals_start_at)}.
             </p>
           </div>
         </div>

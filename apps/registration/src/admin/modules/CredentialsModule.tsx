@@ -1,3 +1,4 @@
+import { freshSchema } from '../../registration/pdfMode';
 import { useCallback, useEffect, useState } from 'react';
 import {
   Check,
@@ -153,6 +154,7 @@ export function CredentialsModule({
     } catch (err) {
       onNotice('err', err instanceof Error ? err.message : 'Failed to unlock credentials');
     } finally {
+      setAdminPassword('');
       setBusy(null);
     }
   };
@@ -183,12 +185,12 @@ export function CredentialsModule({
         <div>
           <h2 className="font-orbitron text-xl font-bold text-white">Credentials &amp; Passwords</h2>
           <p className="text-xs text-[#BCAEFF]">
-            Individual participant credentials ({total} record(s)). Generated only after Stage 2 Payment Confirmation.
+            Individual participant credentials ({total} record(s)). {freshSchema ? 'Issued after payment and document verification.' : 'Generated only after Stage 2 Payment Confirmation.'}
           </p>
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <button
+          {!freshSchema && (<button
             type="button"
             disabled={busy !== null}
             onClick={() => void handleGenerate()}
@@ -196,7 +198,7 @@ export function CredentialsModule({
           >
             {busy === 'generate' ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
             Generate Missing (Verified)
-          </button>
+          </button>)}
 
           <button
             type="button"
@@ -299,7 +301,7 @@ export function CredentialsModule({
               <th className="p-3.5">Password</th>
               <th className="p-3.5">Participant / Team</th>
               <th className="p-3.5">Credential</th>
-              <th className="p-3.5">Email Delivery</th>
+              {!freshSchema && <th className="p-3.5">Email Delivery</th>}
               <th className="p-3.5">Provisioning</th>
               <th className="p-3.5 text-right">Action</th>
             </tr>
@@ -375,7 +377,7 @@ export function CredentialsModule({
                       </div>
                     </td>
                     <td className="p-3.5"><StatusBadge status={cred.credential_status} /></td>
-                    <td className="p-3.5"><StatusBadge status={cred.email_delivery_status} /></td>
+                    {!freshSchema && <td className="p-3.5"><StatusBadge status={cred.email_delivery_status} /></td>}
                     <td className="p-3.5"><StatusBadge status={cred.platform_provisioning_status} /></td>
                     <td className="p-3.5 text-right">
                       <button

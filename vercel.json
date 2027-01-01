@@ -1,25 +1,40 @@
 {
   "version": 2,
-  "installCommand": "npm install && npm --prefix apps/registration install && npm --prefix services/credential-service install",
+  "installCommand": "npm ci --include=dev && npm --prefix apps/registration ci --include=dev && npm --prefix services/credential-service ci --include=dev",
   "buildCommand": "npm --prefix apps/registration run build",
   "outputDirectory": "apps/registration/dist",
+  "functions": {
+    "api/index.ts": {
+      "maxDuration": 180,
+      "includeFiles": "{shared/pdf/*.mjs,node_modules/@embedpdf/pdfium/dist/pdfium.wasm}"
+    }
+  },
   "headers": [
     {
       "source": "/k3nsh1n",
       "headers": [
-        { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
       ]
     },
     {
       "source": "/k3nsh1n/(.*)",
       "headers": [
-        { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
       ]
     },
     {
       "source": "/api/(.*)",
       "headers": [
-        { "key": "Cache-Control", "value": "no-store" }
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
       ]
     }
   ],

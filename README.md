@@ -1,53 +1,43 @@
-# CyRA CTF 1.0 — Unified Vercel Platform (Supabase + Google Apps Script + Google Drive + Resend)
+# CyRA CTF 1.0
 
-Full-stack registration platform, **Google Apps Script → Google Drive** private document vault, Resend credential mailer, and isolated operations console (`/k3nsh1n`) for **CyRA CTF 1.0**, served from a **single Vercel deployment** on one domain.
+CyRA is a React and TypeScript event site with a team registration wizard, private PDF handling and an administrator portal. This release keeps registration closed, checkout protected and outgoing confirmation delivery paused. The fee is ₹200 per participant for teams of one to four. The college gateway remains pending.
 
 ## Architecture
 
-```text
-PUBLIC REGISTRATION WEBSITE (/, /register)
-        │
-        ▼
-VERCEL BACKEND API (/api/*)  ────►  SUPABASE (PostgreSQL, Auth, RLS, Metadata)
-        │                             & RESEND (90/day Confirmation + Credentials)
-        │ HMAC-SHA256 Signed Server-to-Server Request (timestamp + nonce)
-        ▼
-GOOGLE APPS SCRIPT WEB APP (google-apps-script/)
-        │
-        ▼
-GOOGLE DRIVE (Private CyRA_CTF_2027/ Vault)
+One Vercel project serves Vite assets and the Express API. The browser calls same-origin /api endpoints. The API uses Supabase Auth, opaque cookie sessions and PostgreSQL with restricted RPCs. The event configuration supplies the timeline in Asia/Kolkata and the fee. The server checks payment before accepting a PDF. One signed bound write is used in the optimized path. Confirmation work is queued separately.
+
+| Path | Contents |
+|---|---|
+| apps/registration | Public SPA, registration, checkout and admin UI |
+| services/credential-service | Express routes, session validation, credentials, queue and storage adapters |
+| api/index.ts | Vercel handler for the backend |
+| shared | Types, configuration defaults and PDF validation workers |
+| supabase/fresh and supabase/updates | Bootstrap and reviewed incremental SQL |
+| google-apps-script | Dedicated PDF storage bridge and Gmail relay |
+| scripts | Local regression checks and restricted operator utilities |
+| docs | Deployment, security and recovery instructions |
+
+## Local development
+
+Use Node.js 24 and npm from the repository root.
+
+```sh
+npm ci --include=dev
+npm --prefix apps/registration ci --include=dev
+npm --prefix services/credential-service ci --include=dev
 ```
 
-- **Public Website (`/`, `/register`)**: React/Vite experience preserving `CalligraphyLoader`, `SakuraCanvas`, competition details, timeline, prizes, accommodation/food, and the 4-step registration wizard (`₹250` per participant, max `4` members). Zero admin links and zero scoreboards.
-- **Administrator Portal (`/k3nsh1n/*`)**: Lazy-loaded independent admin interface (`/k3nsh1n`, `/k3nsh1n/dashboard`, `/k3nsh1n/teams`, `/k3nsh1n/internal-participants`, `/k3nsh1n/external-participants`, `/k3nsh1n/payments`, `/k3nsh1n/documents`, `/k3nsh1n/credentials`, `/k3nsh1n/export`, `/k3nsh1n/emails`, `/k3nsh1n/config`, `/k3nsh1n/settings`).
-- **Document Storage**: **Google Apps Script Web App** handles all folder/file operations (`CyRA_CTF_2027/Participant_IDs`, `Payment_Proofs`, `Additional_Documents`, `Archived_Documents`), avoiding direct GCP OAuth/Drive API setup while keeping every Drive file strictly private.
+For a new clone only, create the two local environment files beside their .env.example templates. Preserve any existing files. Use isolated development resources and the exact local browser origin for both backend origin settings. Never add server credentials to Vite. See the [environment checklist](docs/production/VERCEL_ENV_CHECKLIST.md).
 
----
+Run npm run dev:api and npm run dev:web in separate terminals. A private local_host.py launcher, where already available, starts both with python3 local_host.py. Use http://127.0.0.1:5173 and the Vite proxy to port 4000. Keep the same hostname for login, cookies and CSRF. Production requires canonical HTTPS.
 
-## Repository Layout
+Run npm test, npm run lint, npm --prefix services/credential-service run build and npm run build. See the [release report](docs/production/FINAL_RELEASE_REPORT.md) for additional database and browser checks. Local launcher files, live configuration, documents and storage inventories are intentionally excluded from Git.
 
-- `google-apps-script/` — Standalone Apps Script Web App (`Code.gs`, `DriveService.gs`, `Authentication.gs`, `Configuration.gs`, `appsscript.json`, `README.md`)
-- `api/index.ts` — Vercel Serverless Function mounting all `/api/*` endpoints
-- `apps/registration/` — Unified frontend serving `/` and `/register` (public) + `/k3nsh1n/*` (admin)
-- `services/credential-service/` — Modular backend (`lib/appsScriptAuth.ts`, `services/googleAppsScriptService.ts`, `services/registrationService.ts`, `services/documentAdminService.ts`, `services/credentialService.ts`, `services/emailQueueService.ts`, `security/auth.ts`, `storage/googleDriveService.ts`)
-- `supabase/migrations/` — PostgreSQL migrations `0001`–`0006`
-- `vercel.json` — Single-deployment build, `/api/*` routing, SPA fallback, and `X-Robots-Tag: noindex, nofollow` for `/k3nsh1n`
+## Operations
 
----
+- [Database setup](docs/production/SUPABASE_SETUP.md) and [admin authentication](docs/authentication/BACKEND_MEDIATED_PHASE2_SETUP.md)
+- [Timeline](docs/timeline/EVENT_TIMELINE_SETUP.md) and [college payment handoff](docs/payment/COLLEGE_PAYMENT_INTEGRATION_GUIDE.md)
+- [Private Drive storage](docs/storage/OPTIMIZED_UPLOAD_SETUP_GUIDE.md) and [confirmation relay](docs/email/EMAIL_RELAY_SETUP_GUIDE.md)
+- [Deployment](docs/production/VERCEL_DEPLOYMENT_GUIDE.md) and [rollback](docs/production/DEPLOYMENT_ROLLBACK.md)
 
-## Quick Start & Guides
-
-- Apps Script setup & deployment: [`google-apps-script/README.md`](google-apps-script/README.md)
-- Supabase & single Vercel deployment: [`docs/SUPABASE_SETUP.md`](docs/SUPABASE_SETUP.md)
-- Security & CSV export workflow: [`docs/DEPLOYMENT_AND_CREDENTIAL_EXPORT.md`](docs/DEPLOYMENT_AND_CREDENTIAL_EXPORT.md)
-- Resend & 90/day email queue: [`docs/RESEND_SETUP.md`](docs/RESEND_SETUP.md)
-
-### Verification Commands
-
-```bash
-npm run lint
-npm run build
-npm test
-# Test live deployed Apps Script bridge once APPS_SCRIPT_* env vars are set:
-npm --prefix services/credential-service run test:apps-script
-```
+If public information is unavailable, check /api/health followed by /api/public/stats. A healthy process alone does not establish database access. Check backend keys and connectivity without lowering TLS. For an admin sign-in failure, verify the origin, cookie policy, active role and session SQL. For a missing PDF response, inspect the original immutable ID before taking further action. For uncertain email, check the receipt and keep the job on hold.

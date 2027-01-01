@@ -1,14 +1,15 @@
+import {pdfMode} from '../registration/pdfMode';
 import { Scale } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { HOST_COLLEGE_NAME } from '../lib/constants';
 import type { EventConfig } from '../lib/types';
 
-const TERMS_SECTIONS = [
+const termsSections = (config: EventConfig) => [
   {
     title: '1. Registration Eligibility and Requirements',
     body: [
       `CyRA CTF 1.0 is open to eligible students participating under the appropriate classification track. Students of ${HOST_COLLEGE_NAME} must register under the Internal track, while participants from other institutions must register under the External track.`,
-      'Each participant must provide accurate personal information, a valid email address for receiving registration confirmation and CTF credentials, an active phone number, college details, and a legible college ID image.',
+      pdfMode ? 'Each participant must provide accurate contact, college and student information. The team must prepare one legible PDF containing one college ID per page in participant order.' : 'Each participant must provide accurate personal information, a valid email address for receiving registration confirmation and CTF credentials, an active phone number, college details, and a legible college ID image.',
       'Duplicate registrations by the same individual across multiple teams or falsified identity records are not permitted.',
     ],
   },
@@ -23,15 +24,15 @@ const TERMS_SECTIONS = [
   {
     title: '3. Registration Fee and Payment Verification',
     body: [
-      'The registration fee is ₹250 per participant, calculated based on the total number of members in the team (₹250 to ₹1,000 per team).',
-      'Teams must submit valid payment transaction references and clear transaction proof during registration. Organizers reserve the right to audit payment records and reject or hold registrations with unverifiable, duplicated, or mismatched transactions.',
+      `The registration fee is ₹${config.fee_per_participant_inr} per participant. The team pays ₹${config.min_team_size * config.fee_per_participant_inr} to ₹${config.max_team_size * config.fee_per_participant_inr}, depending on team size.`,
+      pdfMode ? 'The gateway must confirm the full team fee before the team can upload IDs. Keep the payment reference for support.' : 'Teams must submit valid payment transaction references and clear transaction proof during registration. Organizers reserve the right to audit payment records and reject or hold registrations with unverifiable, duplicated, or mismatched transactions.',
     ],
   },
   {
     title: '4. Competition Participation Rules',
     body: [
       'All participants must follow the official Competition Rules published on the Rules & FAQ page, including restrictions against infrastructure attacks, flag sharing, automated service disruption, and brute-force attacks on challenge platforms.',
-      'Individual CTFd login credentials sent after registration are strictly confidential and intended only for the named participant.',
+      pdfMode ? 'Save the credentials shown once after registration. Share each login only with its assigned participant.' : 'Individual CTFd login credentials sent after registration are strictly confidential and intended only for the named participant.',
     ],
   },
   {
@@ -90,7 +91,7 @@ export function TermsPage({ config }: { config: EventConfig }) {
       </p>
 
       <div className="mt-8 space-y-5">
-        {TERMS_SECTIONS.map((sec) => (
+        {termsSections(config).map((sec) => (
           <section key={sec.title} className="glass-panel rounded-2xl p-6">
             <h2 className="font-orbitron text-lg font-bold text-deep-violet dark:text-dark-text">
               {sec.title}

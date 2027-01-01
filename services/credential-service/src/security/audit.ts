@@ -23,6 +23,7 @@ export async function recordAdminAuditLog(params: {
   });
 
   if (error) {
-    console.error('[audit] Failed to record admin audit log:', error.message);
+    if(params.action.startsWith('credentials.')||params.action==='roster.export')throw Error('Credential audit unavailable');
+    console.error('[audit] Audit insert failed');
   }
 }

@@ -1,10 +1,13 @@
 import { useState, type FormEvent } from 'react';
-import { Loader2, Lock, ShieldAlert } from 'lucide-react';
+import { Loader2, Lock } from 'lucide-react';
 import type { AdminUserRecord } from '../../lib/types';
-import { isSupabaseConfigured } from '../../lib/supabase';
 import { signInAdmin } from '../services/adminService';
 
-export function LoginPage({ onAuthenticated }: { onAuthenticated: (admin: AdminUserRecord) => void }) {
+export function LoginPage({
+  onAuthenticated,
+}: {
+  onAuthenticated: (admin: AdminUserRecord) => void;
+}) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -21,6 +24,7 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: (admin: AdminU
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Authentication failed');
     } finally {
+      setPassword('');
       setSubmitting(false);
     }
   };
@@ -48,18 +52,9 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: (admin: AdminU
             Administrator Portal
           </h1>
           <p className="mt-1.5 text-xs text-[#BCAEFF]">
-            Authorized staff only. Requires Supabase Auth and an active role in <code>public.admin_users</code>.
+            Authorized staff with an active administrator account only.
           </p>
         </div>
-
-        {!isSupabaseConfigured && (
-          <div className="mt-5 flex items-start gap-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs text-amber-200">
-            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>
-              Set <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> to enable authentication.
-            </span>
-          </div>
-        )}
 
         {error && (
           <div className="mt-5 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200">
@@ -100,7 +95,7 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: (admin: AdminU
 
           <button
             type="submit"
-            disabled={submitting || !isSupabaseConfigured}
+            disabled={submitting}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#5B3DF5] py-3 font-orbitron text-xs font-bold uppercase tracking-wider text-white transition hover:bg-[#8B75FF] disabled:opacity-50"
           >
             {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}

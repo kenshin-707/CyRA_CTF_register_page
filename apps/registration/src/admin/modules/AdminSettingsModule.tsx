@@ -1,3 +1,7 @@
+import { freshSchema } from '../../registration/pdfMode';
+import {PdfOrders} from './PdfOrders';
+import {pdfMode} from '../../registration/pdfMode';
+import { ReservationMonitor } from './ReservationMonitor';
 import { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
@@ -32,7 +36,7 @@ export function AdminSettingsModule({
 
   const loadAdminsAndHealth = useCallback(async () => {
     try {
-      const list = await fetchAdminUsers();
+      const list = currentAdmin.role==='super_admin'?await fetchAdminUsers():[currentAdmin];
       setAdmins(list);
     } catch {
       // Ignore partial permission error
@@ -45,7 +49,7 @@ export function AdminSettingsModule({
     } catch (err) {
       setServiceHealth(`Offline (${err instanceof Error ? err.message : 'Unreachable'})`);
     }
-  }, []);
+  }, [currentAdmin]);
 
   const loadLogs = useCallback(async () => {
     setLoadingLogs(true);
@@ -92,6 +96,8 @@ export function AdminSettingsModule({
         </p>
       </div>
 
+      {pdfMode && (currentAdmin.role==="admin" || currentAdmin.role==="super_admin") && <PdfOrders/>}
+      {!freshSchema && currentAdmin.role === "super_admin" && <ReservationMonitor onChange={loadLogs} />}
       <div className="grid gap-4 md:grid-cols-2">
         <div className="admin-panel space-y-2.5 rounded-2xl p-5 text-xs">
           <div className="flex items-center gap-2 font-orbitron text-sm font-bold text-white">
@@ -203,7 +209,7 @@ export function AdminSettingsModule({
               {auditLogs.map((log) => (
                 <tr key={log.id}>
                   <td className="py-2 pr-3 font-mono text-[#BCAEFF]">
-                    {new Date(log.created_at).toLocaleString()}
+                    {new Date(log.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', timeZoneName: 'short' })}
                   </td>
                   <td className="py-2 pr-3 text-white">{log.actor_email}</td>
                   <td className="py-2 pr-3 font-mono text-[#FF9FCA]">{log.action}</td>

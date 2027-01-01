@@ -1,3 +1,4 @@
+import { freshSchema } from '../../registration/pdfMode';
 import { useState, type ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import {
@@ -27,7 +28,11 @@ const NAV_ITEMS = [
   { to: '/k3nsh1n/teams', label: 'Team Registrations', icon: Users },
   { to: '/k3nsh1n/internal-teams', label: 'Internal Teams', icon: Building2 },
   { to: '/k3nsh1n/external-teams', label: 'External Teams', icon: Globe },
-  { to: '/k3nsh1n/payments', label: 'Payment Verification', icon: CreditCard },
+  {
+    to: '/k3nsh1n/payments',
+    label: freshSchema ? 'Gateway Orders' : 'Payment Verification',
+    icon: CreditCard,
+  },
   { to: '/k3nsh1n/documents', label: 'Document Vault', icon: FolderLock },
   { to: '/k3nsh1n/credentials', label: 'Credentials & Passwords', icon: KeyRound },
   { to: '/k3nsh1n/export', label: 'Credential CSV Export', icon: Download },
@@ -60,6 +65,7 @@ export function AdminShell({
   onSignedOut: () => void;
   children: ReactNode;
 }) {
+  const [logoutError, setLogoutError] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const regIsOpen = registrationState?.registration_status === 'open';
@@ -112,11 +118,20 @@ export function AdminShell({
         <div className="mt-1 font-mono text-[10px] uppercase text-[#FF9FCA]">
           Role: {admin.role}
         </div>
+        {logoutError && (
+          <p role="alert" className="text-xs text-rose-300">
+            {logoutError}
+          </p>
+        )}
         <button
           type="button"
           onClick={async () => {
-            await signOutAdmin();
-            onSignedOut();
+            try {
+              await signOutAdmin();
+              onSignedOut();
+            } catch {
+              setLogoutError('Sign-out was not confirmed. Check your connection and retry.');
+            }
           }}
           className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/10 py-2 font-semibold text-rose-300 hover:bg-rose-500/20"
         >
@@ -165,13 +180,9 @@ export function AdminShell({
             {regLabel && (
               <button
                 type="button"
-                disabled={togglingRegistration}
+                disabled
+                title="Registration locked until gateway verification"
                 onClick={onToggleRegistration}
-                title={
-                  regIsOpen
-                    ? 'Click to close public registration'
-                    : 'Click to attempt reopening public registration'
-                }
                 className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-bold transition disabled:opacity-50 ${
                   regIsOpen
                     ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'

@@ -1,25 +1,9 @@
-/**
- * CyRA CTF 1.0 — Dedicated Gmail Apps Script Relay (deploy under contact.cyra.ctf@gmail.com)
- *
- * Script Properties required:
- *   - APPS_SCRIPT_SHARED_SECRET : Same 24+ char secret configured in backend env
- *
- * Keeps Drive storage untouched on your Drive Google account while sending all
- * confirmation & credential emails directly from contact.cyra.ctf@gmail.com.
- */
-
-var ALLOWED_OPERATIONS = {
-  healthCheck: true,
-  sendEmail: true,
-};
-
+// Dedicated team confirmations only. See EMAIL_RELAY_SETUP_GUIDE.md.
 var REPLAY_WINDOW_SECONDS = 300;
-var IDEMPOTENCY_TTL_SECONDS = 21600; // 6 hours
-
 function jsonResponse_(statusCode, body) {
   var payload = Object.assign({ statusCode: statusCode }, body);
   return ContentService.createTextOutput(JSON.stringify(payload)).setMimeType(
-    ContentService.MimeType.JSON
+    ContentService.MimeType.JSON,
   );
 }
 
@@ -38,17 +22,13 @@ function sha256Hex_(input) {
   var digest = Utilities.computeDigest(
     Utilities.DigestAlgorithm.SHA_256,
     input,
-    Utilities.Charset.UTF_8
+    Utilities.Charset.UTF_8,
   );
   return bytesToHex_(digest);
 }
 
 function hmacSha256Hex_(message, secret) {
-  var sigBytes = Utilities.computeHmacSha256Signature(
-    message,
-    secret,
-    Utilities.Charset.UTF_8
-  );
+  var sigBytes = Utilities.computeHmacSha256Signature(message, secret, Utilities.Charset.UTF_8);
   return bytesToHex_(sigBytes);
 }
 
@@ -85,167 +65,120 @@ function constantTimeEqualHex_(a, b) {
   return diff === 0;
 }
 
-function authenticateSignedRequest_(envelope) {
-  if (!envelope || typeof envelope !== 'object') {
-    throw new Error('Unauthorized: malformed request envelope');
-  }
-
-  var operation = String(envelope.operation || '').trim();
-  if (!ALLOWED_OPERATIONS[operation]) {
-    throw new Error('BadRequest: unsupported operation "' + operation + '"');
-  }
-
-  var props = PropertiesService.getScriptProperties();
-  var sharedSecret = String(props.getProperty('APPS_SCRIPT_SHARED_SECRET') || '').trim();
-  if (!sharedSecret || sharedSecret.length < 24) {
-    throw new Error('Unauthorized: APPS_SCRIPT_SHARED_SECRET is not configured');
-  }
-
-  var timestamp = Number(envelope.timestamp);
-  var requestId = String(envelope.requestId || '').trim();
-  var payloadHash = String(envelope.payloadHash || '').trim().toLowerCase();
-  var signature = String(envelope.signature || '').trim().toLowerCase();
-  var payload = envelope.payload || {};
-
-  if (!timestamp || !requestId || requestId.length < 8 || !payloadHash || !signature) {
-    throw new Error('Unauthorized: missing signed authentication headers');
-  }
-
-  if (Math.abs(Date.now() - timestamp) > REPLAY_WINDOW_SECONDS * 1000) {
-    throw new Error('Unauthorized: request timestamp outside replay window');
-  }
-
-  var cache = CacheService.getScriptCache();
-  var replayKey = 'cyra_mail_nonce_' + requestId;
-  if (cache.get(replayKey)) {
-    throw new Error('Unauthorized: duplicate requestId (replay blocked)');
-  }
-  cache.put(replayKey, '1', REPLAY_WINDOW_SECONDS);
-
-  var expectedPayloadHash = sha256Hex_(canonicalJsonStringify_(payload));
-  if (!constantTimeEqualHex_(payloadHash, expectedPayloadHash)) {
-    throw new Error('Unauthorized: payload integrity digest mismatch');
-  }
-
-  var signingString = timestamp + '.' + requestId + '.' + operation + '.' + payloadHash;
-  var expectedSig = hmacSha256Hex_(signingString, sharedSecret);
-  if (!constantTimeEqualHex_(signature, expectedSig)) {
-    throw new Error('Unauthorized: HMAC signature verification failed');
-  }
-
-  return {
-    operation: operation,
-    requestId: requestId,
-    payload: payload,
-  };
+function requireMail_(ok) {
+  if (!ok) throw Error('Rejected');
 }
 
-function handleSendEmail_(payload, requestId) {
-  var to = String(payload.to || '').trim();
-  var subject = String(payload.subject || '').trim();
-  var text = String(payload.text || '');
-  var html = String(payload.html || '');
-  var replyTo = String(payload.replyTo || '').trim();
-  var senderName = String(payload.senderName || 'CyRA CTF 1.0').trim();
-  var idempotencyKey = String(payload.idempotencyKey || '').trim();
-
-  if (!to || !subject || (!text && !html)) {
-    throw new Error('BadRequest: to, subject, and text/html are required');
-  }
-
-  var cache = CacheService.getScriptCache();
-  if (idempotencyKey) {
-    var existing = cache.get('cyra_sent_' + idempotencyKey);
-    if (existing) {
-      return {
-        sent: true,
-        deduplicated: true,
-        messageId: existing,
-        remainingDailyQuota: MailApp.getRemainingDailyQuota(),
-      };
-    }
-  }
-
-  var remaining = MailApp.getRemainingDailyQuota();
-  if (remaining <= 0) {
-    throw new Error('RateLimit: Apps Script daily email quota exhausted');
-  }
-
-  var options = {
-    name: senderName,
-    htmlBody: html || undefined,
-  };
-  if (replyTo) {
-    options.replyTo = replyTo;
-  }
-
-  MailApp.sendEmail(to, subject, text || 'Please view this email in HTML format.', options);
-
-  var messageId = 'gas-' + requestId;
-  if (idempotencyKey) {
-    cache.put('cyra_sent_' + idempotencyKey, messageId, IDEMPOTENCY_TTL_SECONDS);
-  }
-
-  return {
-    sent: true,
-    deduplicated: false,
-    messageId: messageId,
-    remainingDailyQuota: MailApp.getRemainingDailyQuota(),
-  };
+function authenticateSignedRequest_(e, props) {
+  const secret = props.getProperty('EMAIL_APPS_SCRIPT_SHARED_SECRET');
+  requireMail_(
+    /^[a-f0-9]{64}$/.test(secret) &&
+      ['healthCheck', 'sendEmail'].includes(e.operation) &&
+      /^[a-f0-9-]{36}$/.test(e.requestId) &&
+      Number.isSafeInteger(e.timestamp) &&
+      Math.abs(Date.now() - e.timestamp) <= REPLAY_WINDOW_SECONDS * 1000,
+  );
+  const digest = sha256Hex_(canonicalJsonStringify_(e.payload));
+  const signed = [e.timestamp, e.requestId, e.operation, digest].join('.');
+  requireMail_(
+    e.payloadHash === digest && constantTimeEqualHex_(e.signature, hmacSha256Hex_(signed, secret)),
+  );
+  return secret;
 }
 
-function doGet() {
-  return jsonResponse_(401, {
-    ok: false,
-    error: 'Unauthorized: authenticated signed POST requests required.',
-  });
+// Minute buckets cover both clock skew directions. Never record unauthenticated IDs.
+function remember_(props, e) {
+  const minute = Math.floor(Date.now() / 60000);
+  const slot = 'nonce_' + (minute % 12);
+  let current = [];
+  for (let i = 0; i < 12; i++) {
+    const bucket = JSON.parse(props.getProperty('nonce_' + i) || '[0,[]]');
+    requireMail_(!bucket[1].includes(e.requestId));
+    if (bucket[0] === minute) current = bucket[1];
+  }
+  requireMail_(current.length < 150);
+  current.push(e.requestId);
+  props.setProperty(slot, JSON.stringify([minute, current]));
 }
 
-function doPost(e) {
+function handleMail_(props, e) {
+  const p = e.payload;
+  requireMail_(Number.isInteger(p.limit) && p.limit >= 1 && p.limit <= 95);
+  const now = Date.now();
+  const slots = JSON.parse(props.getProperty('rolling') || '[]').filter((t) => t > now - 86400000);
+  const remaining = Math.max(0, Math.min(p.limit - slots.length, MailApp.getRemainingDailyQuota()));
+  const key = 'delivery_' + p.key;
+  if (p.key !== undefined) requireMail_(/^[a-f0-9]{64}$/.test(p.key));
+  const state = p.key && props.getProperty(key);
+  if (state) return { status: state === 'sent' ? 'sent' : 'uncertain', remaining };
+  if (e.operation === 'healthCheck') return { status: p.key ? 'unknown' : 'healthy', remaining };
+  requireMail_(
+    p.key &&
+      typeof p.to === 'string' &&
+      /^[^\s,@;<>]+@[^\s,@;<>]+$/.test(p.to) &&
+      p.subject === 'CyRA registration confirmed' &&
+      typeof p.text === 'string' &&
+      p.text.length > 0 &&
+      typeof p.html === 'string' &&
+      p.html.length > 0,
+  );
+  if (!remaining) return { status: 'deferred', remaining: 0 };
+  // Reserve before entering MailApp. An ambiguous call cannot safely be repeated.
+  slots.push(now);
+  props.setProperty('rolling', JSON.stringify(slots));
+  props.setProperty(key, 'uncertain');
   try {
-    if (!e || !e.postData || !e.postData.contents) {
-      return jsonResponse_(400, { ok: false, error: 'BadRequest: empty POST body' });
-    }
-
-    var envelope;
-    try {
-      envelope = JSON.parse(e.postData.contents);
-    } catch (_err) {
-      return jsonResponse_(400, { ok: false, error: 'BadRequest: invalid JSON payload' });
-    }
-
-    var auth = authenticateSignedRequest_(envelope);
-    var data;
-
-    if (auth.operation === 'healthCheck') {
-      data = {
-        status: 'healthy',
-        service: 'cyra-ctf-apps-script-email-relay',
-        remainingDailyQuota: MailApp.getRemainingDailyQuota(),
-        timestamp: new Date().toISOString(),
-      };
-    } else if (auth.operation === 'sendEmail') {
-      data = handleSendEmail_(auth.payload, auth.requestId);
-    } else {
-      return jsonResponse_(400, { ok: false, error: 'Unsupported operation' });
-    }
-
-    return jsonResponse_(200, {
-      ok: true,
-      requestId: auth.requestId,
-      operation: auth.operation,
-      data: data,
-    });
-  } catch (err) {
-    var message = err && err.message ? String(err.message) : 'Internal Apps Script error';
-    var code = 500;
-    if (message.indexOf('Unauthorized:') === 0) code = 401;
-    else if (message.indexOf('BadRequest:') === 0) code = 400;
-    else if (message.indexOf('RateLimit:') === 0) code = 429;
-
-    return jsonResponse_(code, {
-      ok: false,
-      error: message,
-    });
+    MailApp.sendEmail(p.to, p.subject, p.text, { name: 'CyRA CTF', htmlBody: p.html });
+    props.setProperty(key, 'sent');
+    return { status: 'sent', remaining: remaining - 1 };
+  } catch (_) {
+    return { status: 'uncertain', remaining: remaining - 1 };
   }
+}
+
+function doPost(event) {
+  try {
+    const e = JSON.parse(event.postData.contents);
+    const props = PropertiesService.getScriptProperties();
+    const secret = authenticateSignedRequest_(e, props);
+    requireMail_(Session.getEffectiveUser().getEmail() === 'contact.cyra.ctf@gmail.com');
+    const lock = LockService.getScriptLock();
+    let data;
+    if (!lock.tryLock(4000)) data = { status: 'busy', remaining: 0 };
+    else {
+      try {
+        remember_(props, e);
+        data = handleMail_(props, e);
+      } finally {
+        lock.releaseLock();
+      }
+    }
+    const result = { requestId: e.requestId, operation: e.operation, data };
+    const proof = hmacSha256Hex_(
+      'mail.v1.' + e.signature + '.' + sha256Hex_(canonicalJsonStringify_(result)),
+      secret,
+    );
+    return jsonResponse_(200, Object.assign(result, { proof }));
+  } catch (_) {
+    return jsonResponse_(403, { ok: false });
+  }
+}
+
+// Optional installed time trigger. No automatic trigger creation or redirects.
+function processConfirmations() {
+  const props = PropertiesService.getScriptProperties();
+  const url = props.getProperty('EMAIL_WORKER_URL');
+  const token = props.getProperty('QUEUE_WORKER_SECRET');
+  requireMail_(
+    /^https:\/\/[a-z0-9.-]+\/api\/emails\/tick$/.test(url) &&
+      /^[a-f0-9]{64}$/.test(token) &&
+      token !== props.getProperty('EMAIL_APPS_SCRIPT_SHARED_SECRET'),
+  );
+  const res = UrlFetchApp.fetch(url, {
+    method: 'post',
+    headers: { Authorization: 'Bearer ' + token },
+    muteHttpExceptions: true,
+    followRedirects: false,
+  });
+  requireMail_(res.getResponseCode() === 200);
 }

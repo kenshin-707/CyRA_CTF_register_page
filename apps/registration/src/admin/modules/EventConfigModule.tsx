@@ -1,3 +1,4 @@
+import { freshSchema } from '../../registration/pdfMode';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Loader2, Save } from 'lucide-react';
 import type { EventConfig } from '../../lib/types';
@@ -31,9 +32,6 @@ export function EventConfigModule({
     setSaving(true);
     try {
       const updated = await updateEventConfig(config.id, {
-        registration_open: config.registration_open,
-        outgoing_emails_enabled: Boolean(config.outgoing_emails_enabled),
-        registration_closes_at: config.registration_closes_at,
         award_venue: config.award_venue,
         payment_qr_path: config.payment_qr_path,
         payment_upi_id: config.payment_upi_id,
@@ -53,6 +51,11 @@ export function EventConfigModule({
         staff_coordinator_email: config.staff_coordinator_email ?? '',
       });
       setConfig(updated);
+      if(typeof BroadcastChannel==='function'){
+        const channel=new BroadcastChannel('cyra-schedule');
+        channel.postMessage({kind:'settings',revision:Date.parse((updated as EventConfig & {updated_at:string}).updated_at)});
+        channel.close();
+      }
       onNotice('ok', 'Event configuration updated in Supabase.');
     } catch (err) {
       onNotice('err', err instanceof Error ? err.message : 'Failed to update event_config');
@@ -68,7 +71,7 @@ export function EventConfigModule({
   if (!config) {
     return (
       <div className="admin-panel rounded-2xl p-6 text-sm text-amber-200">
-        No rows found in <code>public.event_config</code>. Run <code>supabase/seed/0001_event_config.sql</code> first.
+        No rows found in <code>public.event_config</code>. Run <code>{freshSchema ? 'supabase/fresh/0002_event_config.sql' : 'supabase/seed/0001_event_config.sql'}</code> first.
       </div>
     );
   }
@@ -78,7 +81,7 @@ export function EventConfigModule({
       <div>
         <h2 className="font-orbitron text-xl font-bold text-white">Event Configuration</h2>
         <p className="text-xs text-[#BCAEFF]">
-          Manage live registration availability, January 2027 deadline, organizer contact details, payment QR path, and CTF platform URL.
+          Manage live registration availability, schedule in Timeline Management, organizer contact details, and CTF platform URL.
         </p>
       </div>
 
@@ -92,7 +95,7 @@ export function EventConfigModule({
           </div>
           <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold">
             <input
-              type="checkbox"
+              type="checkbox" disabled
               checked={config.registration_open}
               onChange={(e) => setConfig({ ...config, registration_open: e.target.checked })}
               className="h-4 w-4 accent-[#FF9FCA]"
@@ -105,33 +108,27 @@ export function EventConfigModule({
           <div>
             <div className="text-sm font-semibold text-white">Outgoing Emails (Production Mode)</div>
             <div className="text-xs text-[#BCAEFF]">
-              Keep paused while testing; enable for production so Stage 1 &amp; Stage 2 team-leader emails dispatch automatically.
+              Manage the delivery switch in Email Delivery after verifying the relay.
             </div>
           </div>
           <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold">
             <input
-              type="checkbox"
+              type="checkbox" disabled
               checked={Boolean(config.outgoing_emails_enabled)}
               onChange={(e) =>
                 setConfig({ ...config, outgoing_emails_enabled: e.target.checked })
               }
               className="h-4 w-4 accent-[#FF9FCA]"
             />
-            {config.outgoing_emails_enabled ? 'ENABLED (LIVE)' : 'PAUSED (TESTING)'}
+            {config.outgoing_emails_enabled ? 'ENABLED (LIVE)' : 'PAUSED'}
           </label>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label className="block text-xs font-semibold uppercase text-[#BCAEFF]">
-              Registration Closes (ISO Timestamp)
+              Registration dates and times are managed in Timeline Management (IST).
             </label>
-            <input
-              type="text"
-              value={config.registration_closes_at}
-              onChange={(e) => setConfig({ ...config, registration_closes_at: e.target.value })}
-              className="admin-input mt-1.5 font-mono"
-            />
           </div>
 
           <div>
@@ -146,7 +143,7 @@ export function EventConfigModule({
             />
           </div>
 
-          <div>
+          {!freshSchema && (<div>
             <label className="block text-xs font-semibold uppercase text-[#BCAEFF]">
               Payment QR Path (default: /payment_qr.jpeg)
             </label>
@@ -156,9 +153,9 @@ export function EventConfigModule({
               onChange={(e) => setConfig({ ...config, payment_qr_path: e.target.value })}
               className="admin-input mt-1.5 font-mono"
             />
-          </div>
+          </div>)}
 
-          <div>
+          {!freshSchema && (<div>
             <label className="block text-xs font-semibold uppercase text-[#BCAEFF]">
               Payment UPI ID
             </label>
@@ -168,7 +165,7 @@ export function EventConfigModule({
               onChange={(e) => setConfig({ ...config, payment_upi_id: e.target.value })}
               className="admin-input mt-1.5 font-mono"
             />
-          </div>
+          </div>)}
 
           <div>
             <label className="block text-xs font-semibold uppercase text-[#BCAEFF]">
@@ -293,7 +290,7 @@ export function EventConfigModule({
             </div>
           </div>
 
-          <div className="sm:col-span-2">
+          {!freshSchema && (<div className="sm:col-span-2">
             <label className="block text-xs font-semibold uppercase text-[#BCAEFF]">
               Payment Instructions
             </label>
@@ -303,7 +300,7 @@ export function EventConfigModule({
               onChange={(e) => setConfig({ ...config, payment_instructions: e.target.value })}
               className="admin-input mt-1.5"
             />
-          </div>
+          </div>)}
         </div>
 
         <button

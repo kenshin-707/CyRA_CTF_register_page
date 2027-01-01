@@ -1,44 +1,78 @@
-import { Suspense, lazy, useEffect, useState } from 'react';
-import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { Loader2 } from 'lucide-react';
-import { Footer } from './components/Footer';
-import { Navbar } from './components/Navbar';
-import { SakuraCanvas } from './components/SakuraCanvas';
-import { ScenicBackdrop } from './components/ScenicBackdrop';
-import { useEventConfig } from './hooks/useEventConfig';
-import { usePublicStats } from './hooks/usePublicStats';
-import { useTheme } from './hooks/useTheme';
-import type { HomeSectionId } from './lib/navigation';
-import { ContactPage } from './pages/ContactPage';
-import { HomePage } from './pages/HomePage';
-import { PrivacyPage } from './pages/PrivacyPage';
-import { RegisterPage } from './pages/RegisterPage';
-import { RulesPage } from './pages/RulesPage';
-import { TermsPage } from './pages/TermsPage';
+import { labels } from "./lib/schedule";
+import { useReadiness } from "./registration/Readiness";
+import { Suspense, lazy, useEffect, useState } from "react";
+import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
+import { Loader2 } from "lucide-react";
+import { Footer } from "./components/Footer";
+import { Navbar } from "./components/Navbar";
+import { SakuraCanvas } from "./components/SakuraCanvas";
+import { ScenicBackdrop } from "./components/ScenicBackdrop";
+import { useEventConfig } from "./hooks/useEventConfig";
+import { usePublicStats } from "./hooks/usePublicStats";
+import { useTheme } from "./hooks/useTheme";
+import type { HomeSectionId } from "./lib/navigation";
+import { ContactPage } from "./pages/ContactPage";
+import { HomePage } from "./pages/HomePage";
+import { PrivacyPage } from "./pages/PrivacyPage";
+import { RefundPolicyPage } from "./pages/RefundPolicyPage";
+import { RegisterPage } from "./pages/RegisterPage";
+import { RulesPage } from "./pages/RulesPage";
+import { TermsPage } from "./pages/TermsPage";
 
-const AdminPortalApp = lazy(() => import('./admin/AdminPortalApp'));
+const AdminPortalApp = lazy(() => import("./admin/AdminPortalApp"));
 
 function PublicExperience() {
   const location = useLocation();
   const { theme, toggleTheme } = useTheme();
-  const { config, loading: configLoading, error: configError } = useEventConfig();
-  const { stats, refreshStats } = usePublicStats();
-  const [activeSection, setActiveSection] = useState<HomeSectionId>('Home');
+  const {snapshot,stats,loading:configLoading,error:configError,retry}=usePublicStats();
+  const config=useEventConfig(snapshot,Boolean(stats));
+  const [, tick] = useState(0);
+  useEffect(() => {
+    let timer: number;
+    function schedule() {
+      const now = Date.now();
+      const next = [
+        Date.parse(config.registration_opens_at || ""),
+        Date.parse(config.registration_closes_at) + 1,
+      ].find((t) => t > now);
+      if (next)
+        timer = window.setTimeout(
+          () => {
+            tick((n) => n + 1);
+            if(Date.now()>=next)retry();
+            schedule();
+          },
+          Math.min(next - now, 2147483647),
+        );
+    }
+    schedule();
+    return () => clearTimeout(timer);
+  }, [config.registration_opens_at, config.registration_closes_at]);
+  const readiness = useReadiness(
+    config,
+    stats,
+    configLoading || Boolean(configError),
+  );
+  const [activeSection, setActiveSection] = useState<HomeSectionId>("Home");
 
   useEffect(() => {
-    if (location.pathname === '/') {
-      void refreshStats();
-    } else {
-      window.scrollTo({ top: 0, behavior: 'auto' });
-    }
-  }, [location.pathname, refreshStats]);
+    if (location.pathname !== "/")
+      window.scrollTo({ top: 0, behavior: "auto" });
+  }, [location.pathname]);
 
+  // The same unkeyed tree owns the draft and validated File on both routes.
+  const registration = <RegisterPage config={config} stats={stats} readiness={readiness} />;
   return (
-    <div className="public-ui relative flex min-h-screen flex-col text-deep-violet transition-colors duration-300 dark:text-dark-text">
+    <div
+      onClickCapture={readiness.capture}
+      className="public-ui relative flex min-h-screen flex-col text-deep-violet transition-colors duration-300 dark:text-dark-text"
+    >
+      {readiness.dialog}
       <ScenicBackdrop theme={theme} />
       <SakuraCanvas theme={theme} intensity="normal" />
 
       <Navbar
+        eventMonth={labels(config).month}
         theme={theme}
         onToggleTheme={toggleTheme}
         activeSection={activeSection}
@@ -46,6 +80,11 @@ function PublicExperience() {
       />
 
       <main className="flex-1">
+        {configError && <div role="alert" className="glass-panel relative z-30 mx-auto mt-4 flex max-w-3xl flex-wrap items-center justify-center gap-3 rounded-xl p-4 text-sm">
+          <span>{configError} {snapshot && "Displayed dates may be out of date."}</span>
+          <button type="button" className="rounded-lg bg-indigo-brand px-4 py-2 font-semibold text-white" onClick={retry}>Retry connection</button>
+        </div>}
+        {configLoading && <p role="status" className="relative z-20 pt-3 text-center text-sm">Checking registration availability…</p>}
         <Routes>
           <Route
             path="/"
@@ -59,10 +98,12 @@ function PublicExperience() {
               />
             }
           />
-          <Route path="/register" element={<RegisterPage config={config} stats={stats} />} />
+          <Route path="/register" element={registration} />
+          <Route path="/checkout" element={registration} />
           <Route path="/contact" element={<ContactPage config={config} />} />
           <Route path="/rules" element={<RulesPage config={config} />} />
           <Route path="/terms" element={<TermsPage config={config} />} />
+          <Route path="/refund-policy" element={<RefundPolicyPage config={config} />} />
           <Route path="/privacy" element={<PrivacyPage config={config} />} />
           <Route
             path="*"

@@ -1,3 +1,4 @@
+import {labels} from '../../lib/schedule';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -85,7 +86,7 @@ export function OverviewModule({
         <div>
           <h2 className="font-orbitron text-xl font-bold text-white">Dashboard Overview</h2>
           <p className="text-xs text-[#BCAEFF]">
-            Aggregated server-side operational summary across teams, two-stage payments, Drive documents, and team-leader email delivery.
+            Aggregated server-side operational summary across teams, payments, Drive documents, and team-leader email delivery.
           </p>
         </div>
 
@@ -99,7 +100,7 @@ export function OverviewModule({
               <div className="font-semibold text-white">
                 Public Portal:{' '}
                 <span className={isOpen ? 'text-emerald-300' : 'text-rose-300'}>
-                  {registrationState.status_label}
+                  {registrationState.status_label} · {labels(registrationState.schedule).registration}
                 </span>
                 {registrationState.closure_reason !== 'open' && (
                   <span className="ml-1.5 font-mono text-[10px] font-normal text-[#BCAEFF]">
@@ -110,7 +111,7 @@ export function OverviewModule({
             </div>
             <button
               type="button"
-              disabled={togglingRegistration}
+              disabled title="Registration locked until gateway verification"
               onClick={onToggleRegistration}
               className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 font-orbitron text-[11px] font-bold uppercase text-white transition disabled:opacity-50 ${
                 isOpen
@@ -132,7 +133,7 @@ export function OverviewModule({
       {!outgoingEmailsEnabled && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
           <span>
-            <strong>Testing Mode Active:</strong> Outgoing emails are currently paused — Stage 1 and Stage 2 team-leader emails queue safely without sending until enabled in Email Management.
+            <strong>Delivery paused:</strong> Outgoing emails are currently paused — team-leader emails queue safely without sending until the mail worker is commissioned.
           </span>
           <Link to="/k3nsh1n/emails" className="font-bold text-[#FF9FCA] hover:underline">
             Configure Email Switch →
@@ -238,7 +239,7 @@ export function OverviewModule({
             >
               <span className="flex items-center gap-2.5">
                 <Mail className="h-4 w-4 text-rose-300" />
-                <span>Failed credential email deliveries</span>
+                <span>Failed email deliveries</span>
               </span>
               <span className="font-orbitron font-bold text-white">{emailsFailed}</span>
             </Link>

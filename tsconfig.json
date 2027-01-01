@@ -9,5 +9,8 @@
     "skipLibCheck": true,
     "resolveJsonModule": true
   },
-  "include": ["api/**/*.ts", "services/credential-service/src/**/*.ts"]
+  "include": [
+    "api/**/*.ts",
+    "services/credential-service/src/index.ts"
+  ]
 }
