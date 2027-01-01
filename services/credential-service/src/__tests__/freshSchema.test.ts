@@ -88,3 +88,13 @@ it('checks identity and assigned role for PDF actions',async()=>{
  expect(()=>validateIdentity(profile,{...user,email:'other@example.invalid'},['admin'])).toThrow();
  }finally{resetEnvCache();vi.unstubAllEnvs()}
 });
+
+it('isolates previews and never falls back to the prior hosted database key', () => {
+  const hosted = { ...env, VERCEL_ENV: 'production' };
+  expect(() => loadEnv(hosted)).toThrow();
+  const key = 'fresh'.repeat(6);
+  const current = { ...hosted, CYRA_FRESH_SERVICE_ROLE_KEY: key };
+  expect(loadEnv(current).supabaseServiceRoleKey).toBe(key);
+  expect(() => loadEnv({ ...current, VERCEL_ENV: 'preview' })).toThrow();
+  expect(loadEnv(env).supabaseServiceRoleKey).toBe(env.SUPABASE_SERVICE_ROLE_KEY);
+});

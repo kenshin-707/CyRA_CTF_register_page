@@ -10,7 +10,7 @@ Use Production scope on the existing cyra-ctf-register-page project only after a
 | CORS_ORIGIN | Same canonical origin only. Used by Express and PDF origin checks. |
 | SUPABASE_URL | Verified fresh project's HTTPS API origin. |
 | SUPABASE_ANON_KEY | Matching backend Auth client key. |
-| SUPABASE_SERVICE_ROLE_KEY | Matching backend database key. Protect as sensitive. |
+| CYRA_FRESH_SERVICE_ROLE_KEY | Production-only sensitive copy of local SUPABASE_SERVICE_ROLE_KEY. The older hosted SUPABASE_SERVICE_ROLE_KEY stays unused for rollback. Preview receives only VITE_CYRA_SCHEMA_MODE and the backend refuses Preview requests. |
 | ADMIN_SESSION_ENCRYPTION_KEY | Existing independent 32-byte hexadecimal session encryption key. |
 | CREDENTIAL_ENCRYPTION_KEY | Existing active 32-byte hexadecimal credential encryption key. Never regenerate during deployment. |
 | CREDENTIAL_ENCRYPTION_KEY_VERSION | Preserve the active key's current version exactly. |

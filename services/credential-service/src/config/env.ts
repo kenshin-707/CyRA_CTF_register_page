@@ -73,7 +73,13 @@ export interface ParsedEnv {
 }
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): ParsedEnv {
-  const parsed = envSchema.parse(source);
+  // The original project's sensitive service key is retained for rollback only.
+  if (source.VERCEL_ENV === 'preview') throw Error('Preview API disabled');
+  const parsed = envSchema.parse(
+    source.VERCEL_ENV === 'production' || source.VERCEL === '1'
+      ? { ...source, SUPABASE_SERVICE_ROLE_KEY: source.CYRA_FRESH_SERVICE_ROLE_KEY }
+      : source,
+  );
   const encryptionKeys: Record<string, Buffer> = {
     [parsed.CREDENTIAL_ENCRYPTION_KEY_VERSION]: Buffer.from(parsed.CREDENTIAL_ENCRYPTION_KEY, 'hex'),
   };

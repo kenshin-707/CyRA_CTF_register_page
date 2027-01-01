@@ -23,7 +23,7 @@ Object.assign(process.env, {
   CYRA_LAB_SCENARIO: 'success',
   SUPABASE_URL: 'http://127.0.0.1:1',
   SUPABASE_ANON_KEY: 'a'.repeat(40),
-  SUPABASE_SERVICE_ROLE_KEY: 'b'.repeat(40),
+  CYRA_FRESH_SERVICE_ROLE_KEY: 'b'.repeat(40),
   CREDENTIAL_ENCRYPTION_KEY: 'c'.repeat(64),
   PDF_STORAGE_UPLOAD_HMAC_SECRET: 'd'.repeat(64),
   PDF_STORAGE_ADMIN_HMAC_SECRET: 'e'.repeat(64),
