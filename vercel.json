@@ -40,6 +40,10 @@
   ],
   "rewrites": [
     {
+      "source": "/register/payment/callback",
+      "destination": "/api/index?__collegeCallback=1"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "/api/index?__apiPath=$1"
     },
