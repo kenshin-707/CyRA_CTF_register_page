@@ -111,7 +111,7 @@ export function OverviewModule({
             </div>
             <button
               type="button"
-              disabled title="Registration locked until gateway verification"
+              disabled={togglingRegistration}
               onClick={onToggleRegistration}
               className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 font-orbitron text-[11px] font-bold uppercase text-white transition disabled:opacity-50 ${
                 isOpen

@@ -4,7 +4,7 @@ import { TeamPdfCard } from './TeamPdfCard';
 import {pdfMode} from './pdfMode';
 import {PdfCheckout,ResumePdf,hasPdfSession} from './PdfCheckout';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useMatch } from 'react-router-dom';
+import { Link, useMatch, useNavigate } from 'react-router-dom';
 import { CheckoutUnavailable } from '../pages/CheckoutPage';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
@@ -60,13 +60,20 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const memberId = Symbol('participant');
 type Member = ParticipantFormInput & { [memberId]: string };
 
-const STEPS = [
-  { num: 1, code: '01', title: 'Team details' },
-  { num: 2, code: '02', title: 'Team size' },
-  { num: 3, code: '03', title: 'Participant information' },
-  { num: 4, code: '04', title: pdfMode ? 'Review & consent' : 'Payment' },
-  { num: 5, code: '05', title: pdfMode ? 'Checkout' : 'Review & submit' },
-] as const;
+const STEPS = pdfMode
+  ? ([
+      { num: 1, code: '01', title: 'Team details' },
+      { num: 2, code: '02', title: 'Team size' },
+      { num: 3, code: '03', title: 'Participant details & ID PDF' },
+      { num: 4, code: '04', title: 'Checkout & payment' },
+    ] as const)
+  : ([
+      { num: 1, code: '01', title: 'Team details' },
+      { num: 2, code: '02', title: 'Team size' },
+      { num: 3, code: '03', title: 'Participant information' },
+      { num: 4, code: '04', title: 'Payment' },
+      { num: 5, code: '05', title: 'Review & submit' },
+    ] as const);
 
 function makeEmptyParticipant(isLeader: boolean, defaultCollege: string): Member {
   return {
@@ -86,6 +93,7 @@ const INPUT_CLASS =
 
 export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
   const checkout = !!useMatch('/checkout');
+  const navigate = useNavigate();
   const shouldReduceMotion = useReducedMotion();
 
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
@@ -94,7 +102,7 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
   const [teamName, setTeamName] = useState('');
   const [collegeName, setCollegeName] = useState('');
   const [teamSize, setTeamSize] = useState<number>(2);
-  const [participants, setParticipants] = useState<Member[]>(() => [
+  const [participants, setParticipants] = useState<Member[]>([
     makeEmptyParticipant(true, ''),
     makeEmptyParticipant(false, ''),
   ]);
@@ -404,6 +412,7 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
       }
 
       navigateStep(4);
+      if (pdfMode) navigate('/checkout');
       return;
     }
 
@@ -497,7 +506,7 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
 
   return (
     <div className="space-y-6">
-      {pdfMode&&<ResumePdf onResume={() => setResumingPdf(true)} />}
+      {pdfMode && <ResumePdf onResume={() => setResumingPdf(true)} />}
       <div className="flex items-start gap-3 rounded-xl border border-indigo-brand/20 bg-white/55 px-4 py-3 text-sm leading-relaxed text-slate-700 backdrop-blur-md dark:border-white/10 dark:bg-[#11101B]/70 dark:text-[#D5D1E4]">
         <Users className="mt-0.5 h-4 w-4 shrink-0 text-[#C80858] dark:text-[#FF9FCA]" aria-hidden="true" />
         <p><strong>Before you begin:</strong> have your team members&apos; email addresses, {pdfMode?'a team ID PDF':'college ID images'}, and payment details ready.</p>

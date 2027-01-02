@@ -32,6 +32,7 @@ export function EventConfigModule({
     setSaving(true);
     try {
       const updated = await updateEventConfig(config.id, {
+        registration_open: config.registration_open,
         award_venue: config.award_venue,
         payment_qr_path: config.payment_qr_path,
         payment_upi_id: config.payment_upi_id,
@@ -95,7 +96,7 @@ export function EventConfigModule({
           </div>
           <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold">
             <input
-              type="checkbox" disabled
+              type="checkbox"
               checked={config.registration_open}
               onChange={(e) => setConfig({ ...config, registration_open: e.target.checked })}
               className="h-4 w-4 accent-[#FF9FCA]"

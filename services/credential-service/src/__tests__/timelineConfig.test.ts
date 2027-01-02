@@ -210,6 +210,12 @@ describe('admin timeline management validation & isolation from registration clo
           }),
         },
         from: (table: string) => makeChain(table),
+        rpc: () => ({
+          abortSignal: async () => ({
+            data: { total_teams: 0, total_participants: 0 },
+            error: null,
+          }),
+        }),
       }),
     }));
 

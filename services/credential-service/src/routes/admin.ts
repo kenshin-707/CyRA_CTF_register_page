@@ -64,10 +64,10 @@ adminRouter.patch(
         return;
       }
 
-      if (body.registration_open || body.outgoing_emails_enabled) {
+      if (body.outgoing_emails_enabled) {
         res
           .status(403)
-          .json({ error: 'Registration and email delivery are locked for this release.' });
+          .json({ error: 'Manage outgoing email delivery in the Email Delivery module.' });
         return;
       }
       const patch: Record<string, unknown> = { ...body };
@@ -76,7 +76,27 @@ adminRouter.patch(
         delete patch.payment_qr_path;
         delete patch.payment_upi_id;
       }
-      if (body.registration_open === false && cfg.registration_open === true) {
+      if (body.registration_open === true) {
+        const deadlineMs = Date.parse(String(cfg.registration_closes_at ?? ''));
+        if (Number.isFinite(deadlineMs) && Date.now() > deadlineMs) {
+          res.status(409).json({
+            error: 'Cannot open registration: the registration deadline has already passed.',
+          });
+          return;
+        }
+        const live = await getCentralizedRegistrationStatus();
+        if (live.raw_total_participants >= MAX_PARTICIPANT_CAPACITY) {
+          res.status(409).json({
+            error: `Cannot open registration: maximum capacity (${MAX_PARTICIPANT_CAPACITY.toLocaleString()} participants) has been reached.`,
+          });
+          return;
+        }
+        patch.registration_open = true;
+        patch.closure_reason = 'open';
+        patch.closed_at = null;
+        patch.closed_by = null;
+      } else if (body.registration_open === false) {
+        patch.registration_open = false;
         patch.closure_reason = 'manual_closed';
         patch.closed_at = new Date().toISOString();
         patch.closed_by = req.admin!.id;
@@ -94,10 +114,17 @@ adminRouter.patch(
       }
 
       invalidatePublicEvent();
+      const registrationState =
+        body.registration_open !== undefined ? await getCentralizedRegistrationStatus() : undefined;
       await recordAdminAuditLog({
         actorId: req.admin!.id,
         actorEmail: req.admin!.email,
-        action: 'event_config.updated',
+        action:
+          body.registration_open === true
+            ? 'event_config.registration_opened'
+            : body.registration_open === false
+              ? 'event_config.registration_closed'
+              : 'event_config.updated',
         targetType: 'event_config',
         targetId: String(cfg.id),
         details: { updated_fields: Object.keys(body) },
@@ -105,7 +132,10 @@ adminRouter.patch(
         userAgent: req.get('user-agent'),
       });
 
-      res.json({ config: updated });
+      res.json({
+        config: updated,
+        ...(registrationState ? { registration_state: registrationState } : {}),
+      });
     } catch (err) {
       next(err);
     }

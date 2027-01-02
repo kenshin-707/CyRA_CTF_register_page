@@ -1,4 +1,3 @@
-import { CheckoutPreview } from './pages/CheckoutPage';
 import { labels } from "./lib/schedule";
 import { useReadiness } from "./registration/Readiness";
 import { Suspense, lazy, useEffect, useState } from "react";
@@ -101,6 +100,21 @@ function PublicExperience() {
           />
           <Route path="/register" element={registration} />
           <Route path="/checkout" element={registration} />
+          <Route
+            path="/register/payment/callback"
+            element={
+              <section className="relative z-20 mx-auto my-16 max-w-xl px-4">
+                <div className="glass-panel-elevated space-y-4 rounded-3xl p-7 text-center">
+                  <h1 className="font-orbitron text-2xl font-bold">Payment Return Received</h1>
+                  <p className="text-sm leading-relaxed text-slate-700 dark:text-[#cec8df]">
+                    Payment confirmation is verified directly by our server. Return to your
+                    original registration tab, where your registration will continue automatically
+                    once payment is confirmed.
+                  </p>
+                </div>
+              </section>
+            }
+          />
           <Route path="/contact" element={<ContactPage config={config} />} />
           <Route path="/rules" element={<RulesPage config={config} />} />
           <Route path="/terms" element={<TermsPage config={config} />} />
@@ -144,7 +158,6 @@ export function App() {
             </Suspense>
           }
         />
-        <Route path="/checkout/preview" element={<CheckoutPreview />} />
         <Route path="/*" element={<PublicExperience />} />
       </Routes>
     </BrowserRouter>

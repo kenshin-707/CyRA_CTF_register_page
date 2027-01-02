@@ -1,3 +1,4 @@
+import { isRealPaymentEnabled } from './payment/gateway.js';
 import { collegeCallback } from './payment/collegeGateway.js';
 import { authRouter, AuthFailure } from './security/auth.js';
 import { freshSchema } from './config/schema.js';
@@ -59,7 +60,7 @@ export function createApp() {
         database: 'supabase',
         mode: 'fresh',
         storage: 'pdf-drive-configured',
-        payment: 'unavailable',
+        payment: isRealPaymentEnabled() ? 'configured' : 'unavailable',
         keyVersion: env.activeKeyVersion,
       });
       return;
@@ -71,8 +72,10 @@ export function createApp() {
 
   if (freshSchema()) {
     // Explicitly exclude all historical write paths, even for authenticated admins.
-    const enabled =
-      /^\/api\/(auth\/(login|session|refresh|logout|verify-password)|public\/(stats|timeline|check-availability)|pdf\/(admin|status|finish|upload)|admin\/(users(\/[a-f0-9-]{36}\/active)?|teams\/export|event-config|timeline|dashboard-summary|teams(\/[a-f0-9-]{36})?|audit-logs)|credentials\/(export-audit|statuses|provisioning|export-csv|reveal)|emails\/(queue-stats|audit|switch|run|tick|retry|inspect))$/;
+    const paymentRoutes = isRealPaymentEnabled() ? '|pay|retry|cancel' : '';
+    const enabled = new RegExp(
+      `^\\/api\\/(auth\\/(login|session|refresh|logout|verify-password)|public\\/(stats|timeline|check-availability)|pdf\\/(admin|status|finish|upload${paymentRoutes})|admin\\/(users(\\/[a-f0-9-]{36}\\/active)?|teams\\/export|event-config|timeline|dashboard-summary|teams(\\/[a-f0-9-]{36})?|audit-logs)|credentials\\/(export-audit|statuses|provisioning|export-csv|reveal)|emails\\/(queue-stats|audit|switch|run|tick|retry|inspect))$`,
+    );
     app.use((req, res, next) => {
       res.set('Cache-Control', 'private, no-store');
       if (!enabled.test(req.path)) {

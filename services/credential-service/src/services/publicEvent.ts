@@ -34,15 +34,21 @@ const eventFields = z.object({
 });
 
 async function load() {
-  // The opening column may be absent until the separate timeline migration.
-  const { data, error } = await getSupabaseAdmin()
-    .from('event_config')
-    .select('*')
-    .limit(1)
-    .abortSignal(AbortSignal.timeout(3500))
-    .maybeSingle();
+  const supabase = getSupabaseAdmin();
+  const [{ data, error }, { data: summary, error: summaryError }] = await Promise.all([
+    supabase
+      .from('event_config')
+      .select('*')
+      .limit(1)
+      .abortSignal(AbortSignal.timeout(3500))
+      .maybeSingle(),
+    supabase
+      .rpc('get_admin_dashboard_summary')
+      .abortSignal(AbortSignal.timeout(3500)),
+  ]);
   if (error || !data || !Number.isFinite(Date.parse(data.updated_at)))
     throw Error('Event unavailable');
+  if (summaryError || !summary) throw Error('Event availability unavailable');
   const event = eventFields.parse(data);
   // Avoid republishing a private address accidentally copied into the support field.
   const support = event.contact_email?.trim().toLowerCase();
@@ -56,12 +62,21 @@ async function load() {
     ...projected,
     timeline_events: projected.timeline_events.map((item) => card.parse(item)),
   };
-  // Closed release: no public counts or checkout. A future launch must restore
-  // authoritative live capacity reads separately from the configuration cache.
+  const totalTeams = Number((summary as { total_teams?: unknown }).total_teams ?? 0);
+  const totalParticipants = Number(
+    (summary as { total_participants?: unknown }).total_participants ?? 0,
+  );
+  // Driven by event_config.registration_open while enforcing schedule deadlines and capacity.
   const state = registrationStatusFor(
-    { ...schedule, registration_open: false, closure_reason: 'manual_closed' },
-    0,
-    0,
+    {
+      ...schedule,
+      registration_open: data.registration_open === true,
+      closure_reason: data.closure_reason,
+      closed_at: data.closed_at ?? null,
+      max_team_size: event.max_team_size,
+    },
+    totalTeams,
+    totalParticipants,
   );
   const { raw_total_participants: _raw, max_team_size: _size, ...status } = state;
   return { ...status, event, schedule, revision: Date.parse(data.updated_at) };

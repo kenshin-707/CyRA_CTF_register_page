@@ -1,6 +1,6 @@
 import { it, expect, vi, afterEach } from 'vitest';
 import { invalidatePublicEvent, readPublicEvent } from '../services/publicEvent.js';
-const { query } = vi.hoisted(() => ({ query: vi.fn() }));
+const { query, summary } = vi.hoisted(() => ({ query: vi.fn(), summary: vi.fn() }));
 vi.mock('../config/supabase.js', () => ({
   getSupabaseAdmin() {
     const chain = {
@@ -9,13 +9,18 @@ vi.mock('../config/supabase.js', () => ({
       abortSignal: () => chain,
       maybeSingle: query,
     };
-    return { from: () => chain };
+    return {
+      from: () => chain,
+      rpc: () => ({ abortSignal: summary }),
+    };
   },
 }));
 const data = {
   updated_at: '2026-01-01T00:00Z',
   registration_open: true,
   closure_reason: 'open',
+  registration_opens_at: '2020-01-01T00:00:00Z',
+  registration_closes_at: '2099-01-05T23:59:59+05:30',
   event_name: 'Test',
   min_team_size: 1,
   max_team_size: 4,
@@ -27,13 +32,16 @@ const data = {
 afterEach(() => {
   invalidatePublicEvent();
   query.mockReset();
+  summary.mockReset();
   vi.useRealTimers();
 });
-it('projects public fields, locks checkout and expires per-instance reads', async () => {
+it('projects public fields, reflects admin toggle with live capacity and expires per-instance reads', async () => {
   vi.useFakeTimers();
   query.mockResolvedValue({ data });
+  summary.mockResolvedValue({ data: { total_teams: 3, total_participants: 9 } });
   const snapshot = await readPublicEvent();
-  expect(snapshot.registration_open).toBe(false);
+  expect(snapshot.registration_open).toBe(true);
+  expect(snapshot.total_participants).toBe(9);
   expect(JSON.stringify(snapshot)).not.toContain('private');
   await readPublicEvent();
   expect(query).toHaveBeenCalledTimes(1);
@@ -43,13 +51,32 @@ it('projects public fields, locks checkout and expires per-instance reads', asyn
   vi.advanceTimersByTime(1050);
   await readPublicEvent(snapshot.revision + 1);
   expect(query).toHaveBeenCalledTimes(3);
+
+  // Manual close hides counts
+  invalidatePublicEvent();
+  query.mockResolvedValue({ data: { ...data, registration_open: false, closure_reason: 'manual_closed' } });
+  const closed = await readPublicEvent();
+  expect(closed.registration_open).toBe(false);
+  expect(closed.show_counts).toBe(false);
+  expect(closed.total_participants).toBeNull();
+
+  // Capacity reached closes registration while keeping counts visible
+  invalidatePublicEvent();
+  query.mockResolvedValue({ data });
+  summary.mockResolvedValue({ data: { total_teams: 500, total_participants: 2000 } });
+  const full = await readPublicEvent();
+  expect(full.registration_open).toBe(false);
+  expect(full.closure_reason).toBe('capacity_reached');
+  expect(full.total_participants).toBe(2000);
 });
 it('rejects a failed read without caching failure', async () => {
+  summary.mockResolvedValue({ data: { total_teams: 0, total_participants: 0 } });
   query.mockResolvedValueOnce({ error: Error() }).mockResolvedValueOnce({ data });
   await expect(readPublicEvent()).rejects.toThrow();
   expect((await readPublicEvent()).event.event_name).toBe('Test');
 });
 it('discards an earlier response arriving after invalidation', async () => {
+  summary.mockResolvedValue({ data: { total_teams: 0, total_participants: 0 } });
   let release!: (value: unknown) => void;
   query
     .mockReturnValueOnce(
@@ -67,6 +94,7 @@ it('discards an earlier response arriving after invalidation', async () => {
 });
 
 it('keeps coordinator emails private while projecting names, phones and community support', async () => {
+  summary.mockResolvedValue({ data: { total_teams: 0, total_participants: 0 } });
   const row = {
     ...data,
     contact_email: 'community@example.invalid',

@@ -116,6 +116,7 @@ credentialsRouter.post(
         .object({
           adminPassword: z.string().min(6, 'Administrator password re-verification is required'),
           credentialIds: z.array(z.string().uuid()).min(1).optional(),
+          teamIds: z.array(z.string().uuid()).min(1).optional(),
           category: z.enum(['internal', 'external']).optional(),
         })
         .parse(req.body ?? {});
@@ -135,13 +136,14 @@ credentialsRouter.post(
       const revealed = await revealCredentialsForAdmin({
         admin: req.admin!,
         credentialIds: body.credentialIds,
+        teamIds: body.teamIds,
         category: body.category,
         ipAddress: req.ip,
         userAgent: req.get('user-agent'),
       });
 
       res.setHeader('Cache-Control', 'no-store');
-      res.json({ credentials: revealed });
+      res.json(revealed);
     } catch (err) {
       next(err);
     }

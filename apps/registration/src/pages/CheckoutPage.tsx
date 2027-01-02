@@ -1,18 +1,19 @@
-import { FEE_PER_PARTICIPANT_INR } from '../lib/constants';
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
 import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  Crown,
+  FileCheck2,
   Flower2,
   Pencil,
   ReceiptIndianRupee,
+  ShieldCheck,
   Users,
 } from 'lucide-react';
+import { DocumentPreview } from '../registration/DocumentPreview';
 import { CancelRegistration, PolicyLink, type ReviewInput } from '../registration/PdfReview';
-import { beginCollegePayment } from '../services/collegePayment';
 
 const card = 'glass-panel min-w-0 rounded-3xl p-5 sm:p-7';
 const muted = 'text-sm text-slate-700 dark:text-dark-lavender';
@@ -30,8 +31,8 @@ export function CheckoutUnavailable() {
       <div className={card}>
         <h1 className={heading}>Checkout unavailable</h1>
         <p className="my-4 leading-relaxed">
-          Checkout requires an open registration and a completed review in this tab. Return to
-          registration to continue or resume a paid order.
+          Checkout requires an open registration and completed participant details in this tab.
+          Return to registration to continue or resume a paid order.
         </p>
         <Link
           to="/register"
@@ -45,53 +46,33 @@ export function CheckoutUnavailable() {
   );
 }
 
-type OrderDisplay = Pick<ReviewInput, 'teamName' | 'teamCategory' | 'collegeName'> & {
-  participants: { full_name: string; email: string }[];
-};
-
-export function CheckoutPreview() {
-  return (
-    <main className="public-ui min-h-screen bg-pink-50 px-4 py-10 dark:bg-dark-bg">
-      <div className="mx-auto max-w-5xl">
-        <p className="mb-6 rounded-2xl bg-indigo-brand p-4 font-semibold text-white">
-          Read-only checkout preview · Synthetic team details · Payment integration pending.
-          No registration or payment can be made here.
-        </p>
-        <CheckoutPage
-          preview
-          eventName="CyRA CTF 1.0"
-          fee={FEE_PER_PARTICIPANT_INR}
-          input={{
-            teamName: 'Demo Sakura',
-            teamCategory: 'external',
-            collegeName: 'Example College',
-            participants: [
-              { full_name: 'Demo Leader', email: 'leader@example.invalid' },
-              { full_name: 'Demo Member', email: 'member@example.invalid' },
-            ],
-          }}
-        />
-      </div>
-    </main>
-  );
-}
-
 export function CheckoutPage({
-  preview,
   input,
+  file,
   eventName,
   fee,
+  consent,
+  onConsentChange,
+  available = true,
+  busy = false,
+  notice,
+  onPayNow,
   edit,
   cancel,
 }: {
-  input: OrderDisplay;
+  input: ReviewInput;
+  file?: File;
   eventName: string;
   fee: number;
-} & (
-  | { preview: true; edit?: never; cancel?: never }
-  | { preview?: false; edit: () => void; cancel: () => void }
-)) {
-  const [notice, setNotice] = useState('');
+  consent: boolean;
+  onConsentChange: (value: boolean) => void;
+  available?: boolean;
+  busy?: boolean;
+  notice?: string;
+  onPayNow: () => void;
+  edit: () => void;
+  cancel: () => void;
+}) {
   const reduce = useReducedMotion();
   const members = input.participants;
   const leader = members[0];
@@ -99,11 +80,18 @@ export function CheckoutPage({
   const details = [
     ['Team name', input.teamName],
     ['Team category', input.teamCategory === 'internal' ? 'Internal' : 'External'],
-    ['Team leader', leader.full_name],
-    ['Leader email', leader.email],
     ['College', input.collegeName],
     ['Participants', members.length],
+    ['Team leader', leader.full_name],
+    ['Leader email', leader.email],
+    ...(leader.phone_number ? [['Leader phone', leader.phone_number]] : []),
   ];
+
+  const handlePayClick = () => {
+    if (busy || !available || !consent) return;
+    onPayNow();
+  };
+
   return (
     <motion.div
       initial={reduce ? false : { opacity: 0, y: 10 }}
@@ -117,52 +105,117 @@ export function CheckoutPage({
             'flex items-center gap-2 font-mono text-xs uppercase tracking-widest ' + accent
           }
         >
-          <Flower2 size={17} aria-hidden /> Step 05 / 05
+          <Flower2 size={17} aria-hidden /> Final Review &amp; Checkout
         </p>
         <h1 className="mt-2 font-orbitron text-3xl font-extrabold sm:text-4xl">Checkout</h1>
       </header>
       <div className="grid items-start gap-5 lg:grid-cols-[1.25fr_1fr]">
-        <section className={card}>
-          <h2 className={heading}>
-            <Users className={accent} size={21} /> Order Summary
-          </h2>
-          <p className={'mt-2 font-semibold ' + accent}>{eventName}</p>
-          <dl className="my-6 grid gap-4 sm:grid-cols-2">
-            {details.map(([label, value]) => (
-              <div key={label} className="min-w-0">
-                <dt className={muted}>{label}</dt>
-                <dd className="mt-1 font-semibold">{value}</dd>
+        <div className="min-w-0 space-y-5">
+          <section className={card}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className={heading}>
+                <Users className={accent} size={21} /> Registration Preview
+              </h2>
+              <button
+                type="button"
+                onClick={edit}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-pink-500/40 px-3.5 text-sm font-semibold hover:bg-pink-400/10"
+              >
+                <Pencil size={15} /> Edit Registration
+              </button>
+            </div>
+            <p className={'mt-2 font-semibold ' + accent}>{eventName}</p>
+            <dl className="my-5 grid gap-4 sm:grid-cols-2">
+              {details.map(([label, value]) => (
+                <div key={label} className="min-w-0">
+                  <dt className={muted}>{label}</dt>
+                  <dd className="mt-1 font-semibold">{value}</dd>
+                </div>
+              ))}
+            </dl>
+            <h3 className="border-t border-indigo-brand/15 pt-4 font-semibold dark:border-white/15">
+              All Participants ({members.length})
+            </h3>
+            <div className="mt-3 space-y-3">
+              {members.map((member, i) => (
+                <article
+                  key={i}
+                  className="rounded-2xl border border-white/60 bg-white/45 p-3.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 font-semibold">
+                      <span
+                        className={'rounded-lg bg-pink-400/10 px-2 py-0.5 font-mono text-xs ' + accent}
+                      >
+                        0{i + 1}
+                      </span>
+                      <span>{member.full_name}</span>
+                    </div>
+                    {(member.is_leader || i === 0) && (
+                      <span
+                        className={
+                          'inline-flex items-center gap-1 rounded-full bg-pink-400/15 px-2.5 py-0.5 text-xs font-semibold ' +
+                          accent
+                        }
+                      >
+                        <Crown size={13} /> Team Leader
+                      </span>
+                    )}
+                  </div>
+                  <dl className="mt-2 grid gap-x-4 gap-y-1 text-xs sm:grid-cols-2">
+                    {member.ctf_username && (
+                      <div>
+                        <dt className="inline text-slate-600 dark:text-[#cec8df]">Username: </dt>
+                        <dd className="inline font-mono font-medium">{member.ctf_username}</dd>
+                      </div>
+                    )}
+                    <div>
+                      <dt className="inline text-slate-600 dark:text-[#cec8df]">Email: </dt>
+                      <dd className="inline font-medium">{member.email}</dd>
+                    </div>
+                    {member.phone_number && (
+                      <div>
+                        <dt className="inline text-slate-600 dark:text-[#cec8df]">Phone: </dt>
+                        <dd className="inline font-mono font-medium">{member.phone_number}</dd>
+                      </div>
+                    )}
+                    {member.college_name && (
+                      <div>
+                        <dt className="inline text-slate-600 dark:text-[#cec8df]">College: </dt>
+                        <dd className="inline font-medium">{member.college_name}</dd>
+                      </div>
+                    )}
+                  </dl>
+                </article>
+              ))}
+            </div>
+          </section>
+
+          <section className={card}>
+            <h2 className={heading}>
+              <FileCheck2 size={21} className={accent} /> Selected ID Proof PDF
+            </h2>
+            {file ? (
+              <div className="mt-4 space-y-3">
+                <DocumentPreview
+                  file={file}
+                  count={members.length}
+                  participants={members.map((m) => m.full_name)}
+                />
+                <p className={muted}>
+                  Your validated PDF remains in this tab and uploads automatically after payment is
+                  confirmed.
+                </p>
               </div>
-            ))}
-          </dl>
-          <h3 className="border-t border-indigo-brand/15 pt-4 font-semibold dark:border-white/15">
-            Team members
-          </h3>
-          <ol className="my-3 space-y-2">
-            {members.map((member, i) => (
-              <li key={i} className="flex items-center gap-3">
-                <span className={'rounded-lg bg-pink-400/10 px-2 py-1 font-mono text-xs ' + accent}>
-                  0{i + 1}
-                </span>
-                {member.full_name}
-              </li>
-            ))}
-          </ol>
-          {preview ? <p className="mt-5">Demo only · No document collected.</p> : <>
-          <p className="mt-5 flex items-center gap-2 rounded-xl bg-emerald-500/10 p-3 text-sm font-semibold text-emerald-800 dark:text-emerald-200">
-            <CheckCircle2 size={18} className="shrink-0" /> Team PDF validated
-          </p>
-          <p className={'mt-2 ' + muted}>Your PDF stays in this tab until payment is confirmed.</p>
-          <button
-            type="button"
-            onClick={edit}
-            className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl border border-pink-500/40 px-4 font-semibold hover:bg-pink-400/10"
-          >
-            <Pencil size={16} /> Edit Registration
-          </button>
-          </>}
-        </section>
-        <section className={card}>
+            ) : (
+              <p className="mt-3 flex items-center gap-2 rounded-xl bg-emerald-500/10 p-3 text-sm font-semibold text-emerald-800 dark:text-emerald-200">
+                <CheckCircle2 size={18} className="shrink-0" /> Team PDF validated
+              </p>
+            )}
+          </section>
+        </div>
+
+        <section className={card + ' lg:sticky lg:top-24'}>
           <h2 className={heading}>
             <ReceiptIndianRupee size={21} className={accent} /> Payment Summary
           </h2>
@@ -180,11 +233,33 @@ export function CheckoutPage({
               <dd className={'text-2xl ' + accent}>{total}</dd>
             </div>
           </dl>
+
+          <div className="mb-5 rounded-2xl border border-white/60 bg-white/45 p-4 dark:border-white/10 dark:bg-white/[0.04]">
+            <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold">
+              <ShieldCheck size={17} className={accent} /> Consent
+            </h3>
+            <label className="flex cursor-pointer items-start gap-3 text-sm leading-relaxed">
+              <input
+                className="mt-1 h-4 w-4 shrink-0 cursor-pointer accent-[#c80858]"
+                type="checkbox"
+                required
+                checked={consent}
+                onChange={(e) => onConsentChange(e.target.checked)}
+              />
+              <span>
+                I confirm that all registration details and ID proofs are accurate and agree to the{' '}
+                <PolicyLink to="/terms">Terms and Conditions</PolicyLink>,{' '}
+                <PolicyLink to="/privacy">Privacy Policy</PolicyLink>, and{' '}
+                <PolicyLink to="/refund-policy">Refund Policy</PolicyLink>.
+              </span>
+            </label>
+          </div>
+
           <button
             type="button"
-            disabled={preview}
-            onClick={preview ? undefined : () => setNotice(beginCollegePayment())}
-            className="flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-[#c80858] px-4 py-3 text-lg font-bold text-white shadow-md transition hover:bg-[#a60649] focus-visible:ring-4 focus-visible:ring-pink-400/50"
+            disabled={busy || !available || !consent}
+            onClick={handlePayClick}
+            className="flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-[#c80858] px-4 py-3 text-lg font-bold text-white shadow-md transition hover:bg-[#a60649] focus-visible:ring-4 focus-visible:ring-pink-400/50 disabled:cursor-not-allowed disabled:opacity-50"
           >
             Pay Now {total} <ArrowRight size={19} />
           </button>
@@ -204,7 +279,16 @@ export function CheckoutPage({
             <PolicyLink to="/terms">Terms and Conditions</PolicyLink>
             <PolicyLink to="/privacy">Privacy Policy</PolicyLink>
           </p>
-          {!preview && <CancelRegistration cancel={cancel} />}
+          <div className="space-y-3 border-t border-indigo-brand/15 pt-4 dark:border-white/15">
+            <button
+              type="button"
+              onClick={edit}
+              className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-pink-500/40 px-4 text-sm font-semibold hover:bg-pink-400/10"
+            >
+              <Pencil size={15} /> Edit Registration
+            </button>
+            <CancelRegistration cancel={cancel} />
+          </div>
         </section>
       </div>
     </motion.div>

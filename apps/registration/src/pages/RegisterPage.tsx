@@ -41,7 +41,7 @@ export function RegisterPage({
             Team registration
           </h1>
           <p className="mt-1.5 text-sm text-slate-800 dark:text-[#D5D1E4]">
-            Five steps · 1 to 4 members · ₹
+            {pdfMode ? 'Four steps' : 'Five steps'} · 1 to 4 members · ₹
             {(pdfMode && config.fee_per_participant_inr) || FEE_PER_PARTICIPANT_INR} per participant
           </p>
           <p className="mt-2 text-sm">Registration window · {labels(config).registration}</p>

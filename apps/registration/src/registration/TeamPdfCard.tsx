@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { FileCheck2, FileUp } from 'lucide-react';
 import { DocumentPreview } from './DocumentPreview';
 import { checkTeamPdf } from './checkTeamPdf';
-import { PDF_LIMIT, PdfValidationError } from '../../../../services/credential-service/src/pdf/validate';
+import {
+  PDF_LIMIT,
+  PdfValidationError,
+} from '../../../../services/credential-service/src/pdf/validate';
 
 type Props = {
   size: number;
@@ -141,7 +144,8 @@ export function TeamPdfCard({ size, participants, file, onChange, disabled }: Pr
         </div>
       )}
       <p className="text-sm leading-relaxed">
-        Check the page order and legibility. Your PDF stays on this device until payment is confirmed.
+        Check the page order and legibility. Your PDF stays on this device until payment is
+        confirmed.
       </p>
     </section>
   );

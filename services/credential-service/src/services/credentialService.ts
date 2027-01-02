@@ -120,6 +120,7 @@ export async function exportCredentialsCsv(params: {
       .select(
         `
         id,
+        team_id,
         platform_username,
         encrypted_password,
         encryption_key_version,
@@ -145,6 +146,32 @@ export async function exportCredentialsCsv(params: {
     rows.push(...data);
   }
 
+  const teamIds = Array.from(new Set(rows.map((r) => String(r.team_id))));
+  const teamPasswordByTeamId = new Map<string, string>();
+  if (teamIds.length > 0) {
+    const { data: teamCreds, error: teamCredErr } = await supabase
+      .from('team_credentials')
+      .select('team_id, encrypted_password, encryption_key_version')
+      .in('team_id', teamIds);
+    if (teamCredErr) {
+      const code = (teamCredErr as { code?: string }).code;
+      if (code !== '42P01' && code !== 'PGRST205') {
+        throw new Error(`Failed to load team credentials for export: ${teamCredErr.message}`);
+      }
+    } else {
+      for (const tc of teamCreds ?? []) {
+        teamPasswordByTeamId.set(
+          tc.team_id as string,
+          decryptPassword(
+            tc.encrypted_password as string,
+            env.encryptionKeys,
+            tc.encryption_key_version as string
+          )
+        );
+      }
+    }
+  }
+
   const csvRows = rows.map((row) => {
     const participant = Array.isArray(row.participants) ? row.participants[0] : row.participants;
     const team = Array.isArray(row.teams) ? row.teams[0] : row.teams;
@@ -158,6 +185,7 @@ export async function exportCredentialsCsv(params: {
       registration_reference: team?.registration_reference ?? '',
       team_category: team?.team_category ?? '',
       team_name: team?.team_name ?? '',
+      team_password: teamPasswordByTeamId.get(String(row.team_id)) ?? '',
       participant_name: participant?.full_name ?? '',
       college: participant?.college_name ?? '',
       ctf_username: row.platform_username,
@@ -203,6 +231,7 @@ export async function exportCredentialsCsv(params: {
       { key: 'registration_reference', header: 'Registration Reference' },
       { key: 'team_category', header: 'Team Category' },
       { key: 'team_name', header: 'Team Name' },
+      { key: 'team_password', header: 'Team Password' },
       { key: 'participant_name', header: 'Participant Name' },
       { key: 'college', header: 'College' },
       { key: 'ctf_username', header: 'CTF Username' },
@@ -225,17 +254,26 @@ export interface RevealedCredentialItem {
   password: string;
 }
 
+export interface RevealedTeamCredentialItem {
+  id: string;
+  teamId: string;
+  teamName: string;
+  password: string;
+}
+
 /**
- * Decrypts generated CTF passwords in memory for step-up verified administrators.
+ * Decrypts generated CTF participant passwords and original team passwords in memory
+ * for step-up verified administrators. Never regenerates credentials.
  * Every reveal is recorded in `admin_audit_logs`.
  */
 export async function revealCredentialsForAdmin(params: {
   admin: AuthenticatedAdmin;
   credentialIds?: string[];
+  teamIds?: string[];
   category?: 'internal' | 'external';
   ipAddress?: string;
   userAgent?: string;
-}): Promise<RevealedCredentialItem[]> {
+}): Promise<{ credentials: RevealedCredentialItem[]; teamCredentials: RevealedTeamCredentialItem[] }> {
   const supabase = getSupabaseAdmin();
   const env = getEnv();
 
@@ -258,6 +296,9 @@ export async function revealCredentialsForAdmin(params: {
   if (params.credentialIds && params.credentialIds.length > 0) {
     query = query.in('id', params.credentialIds);
   }
+  if (params.teamIds && params.teamIds.length > 0) {
+    query = query.in('team_id', params.teamIds);
+  }
   if (params.category) {
     query = query.eq('teams.team_category', params.category);
   }
@@ -279,6 +320,39 @@ export async function revealCredentialsForAdmin(params: {
     ),
   }));
 
+  const targetTeamIds = Array.from(
+    new Set([
+      ...(params.teamIds ?? []),
+      ...revealed.map((r) => r.teamId),
+    ])
+  );
+  const teamCredentials: RevealedTeamCredentialItem[] = [];
+  if (targetTeamIds.length > 0) {
+    const { data: teamRows, error: teamErr } = await supabase
+      .from('team_credentials')
+      .select('id, team_id, team_name, encrypted_password, encryption_key_version')
+      .in('team_id', targetTeamIds);
+    if (teamErr) {
+      const code = (teamErr as { code?: string }).code;
+      if (code !== '42P01' && code !== 'PGRST205') {
+        throw new Error(`Failed to load team credentials for viewing: ${teamErr.message}`);
+      }
+    } else {
+      for (const tc of teamRows ?? []) {
+        teamCredentials.push({
+          id: tc.id as string,
+          teamId: tc.team_id as string,
+          teamName: tc.team_name as string,
+          password: decryptPassword(
+            tc.encrypted_password as string,
+            env.encryptionKeys,
+            tc.encryption_key_version as string
+          ),
+        });
+      }
+    }
+  }
+
   await recordAdminAuditLog({
     actorId: params.admin.id,
     actorEmail: params.admin.email,
@@ -288,11 +362,13 @@ export async function revealCredentialsForAdmin(params: {
       category: params.category ?? 'all',
       requested_ids_count: params.credentialIds?.length ?? null,
       revealed_count: revealed.length,
-      credential_ids: revealed.map(r=>r.id),
+      revealed_team_count: teamCredentials.length,
+      credential_ids: revealed.map((r) => r.id),
+      team_ids: teamCredentials.map((t) => t.teamId),
     },
     ipAddress: params.ipAddress,
     userAgent: params.userAgent,
   });
 
-  return revealed;
+  return { credentials: revealed, teamCredentials };
 }

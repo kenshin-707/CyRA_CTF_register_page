@@ -12,6 +12,7 @@ import {
 } from '../lib/registrationValidation.js';
 import { AuthFailure, requireAdmin, verifyAdminStepUpPassword } from '../security/auth.js';
 import { encryptPassword, generateSecurePassword } from '../security/crypto.js';
+import { buildBankRedirectUrl, generatePaymentReference, isRealPaymentEnabled, loadBankGatewayConfig } from '../payment/gateway.js';
 import { hash, resolveStore, type PdfStore } from './storage.js';
 import { inspect } from './inspect.js';
 import { PDF_LIMIT, PdfValidationError } from './validate.js';
@@ -88,11 +89,29 @@ const identity = (o: Order) => ({
   teamName: o.teams.team_name,
 });
 function summary(o: Order) {
+  const status = o.completed_at
+    ? 'complete'
+    : o.file_id
+      ? 'stored'
+      : o.paid_at
+        ? 'paid'
+        : o.payment_status === 'cancelled'
+          ? 'cancelled'
+          : o.payment_status === 'failed'
+            ? 'failed'
+            : o.payment_status === 'uncertain'
+              ? 'uncertain'
+              : 'pending';
   return {
-    status: o.completed_at ? 'complete' : o.file_id ? 'stored' : o.paid_at ? 'paid' : 'pending',
+    status,
+    paymentStatus: o.payment_status ?? (o.paid_at ? 'paid' : 'pending'),
     size: o.teams.team_size,
     reference: o.teams.registration_reference,
+    paymentReference: o.payment_session_ref ?? undefined,
+    teamName: o.teams.team_name,
     amount: o.amount,
+    ...(o.payment_attempts ? { attempt: o.payment_attempts } : {}),
+    ...(o.last_payment_error ? { error: o.last_payment_error } : {}),
   };
 }
 const finishing = new Set<string>();
@@ -117,22 +136,51 @@ async function issueCredentials(o: Order) {
   if (!o.paid_at || !o.file_id || o.completed_at) return summary(o);
   const { data, error } = await db()
     .from('participants')
-    .select('id,ctf_username')
+    .select('id,full_name,ctf_username')
     .eq('team_id', o.team_id)
     .order('participant_order');
   if (error || data?.length !== o.teams.team_size) throw Error();
   const env = getEnv();
+  // Generate 1 independent team password + N independent individual passwords in one batch.
+  const seenPasswords = new Set<string>();
+  const nextUniquePassword = () => {
+    for (;;) {
+      const candidate = generateSecurePassword(20);
+      if (!seenPasswords.has(candidate)) {
+        seenPasswords.add(candidate);
+        return candidate;
+      }
+    }
+  };
+  const teamPassword = nextUniquePassword();
+  const teamCredentialPayload = encryptPassword(
+    teamPassword,
+    env.encryptionKeys,
+    env.activeKeyVersion,
+  );
   const credentials = data.map((p) => ({
+    name: p.full_name ?? p.ctf_username,
     username: p.ctf_username,
-    password: generateSecurePassword(20),
+    password: nextUniquePassword(),
   }));
   const rows = data.map((p, i) => ({
     id: p.id,
     ...encryptPassword(credentials[i].password, env.encryptionKeys, env.activeKeyVersion),
   }));
-  const issued = await rpc('pdf_finish', { p_hash: o.session_hash, p_rows: rows });
+  const issued = await rpc('pdf_finish_atomic', {
+    p_hash: o.session_hash,
+    p_rows: rows,
+    p_team_credential: teamCredentialPayload,
+  });
   if (typeof issued !== 'boolean') throw Error();
-  return { ...summary(o), status: 'complete', credentials: issued ? credentials : undefined };
+  return {
+    ...summary(o),
+    status: 'complete',
+    teamCredentials: issued
+      ? { teamName: o.teams.team_name, password: teamPassword }
+      : undefined,
+    credentials: issued ? credentials : undefined,
+  };
 }
 const multipart = multer({
   storage: multer.memoryStorage(),
@@ -272,9 +320,14 @@ async function reconcileStorage(o: Order, store: PdfStore) {
 }
 
 // Only the server selects a target for new orders. Register previous targets for recovery.
-export function createPdfRouter(primary: PdfStore, previous: readonly PdfStore[] = []) {
+export function createPdfRouter(
+  primary: PdfStore,
+  previous: readonly PdfStore[] = [],
+  options: { paymentEnabled?: boolean } = {},
+) {
   const stores = [primary, ...previous];
   if (primary.provider !== 'drive') throw Error('Drive required');
+  const paymentEnabled = () => options.paymentEnabled ?? isRealPaymentEnabled(loadBankGatewayConfig());
   const pdfRouter = Router();
   pdfRouter.use((req, res, next) => {
     res.set('Cache-Control', 'private, no-store');
@@ -376,8 +429,86 @@ export function createPdfRouter(primary: PdfStore, previous: readonly PdfStore[]
   });
   pdfRouter.post('/:action', async (req, res) => {
     try {
+      const action = z
+        .enum(['pay', 'retry', 'cancel', 'status', 'upload', 'finish'])
+        .parse(req.params.action);
+      if (['pay', 'retry', 'cancel'].includes(action) && !paymentEnabled()) {
+        res.sendStatus(404);
+        return;
+      }
       const key = parseKey(req);
-      const action = z.enum(['status', 'upload', 'finish']).parse(req.params.action);
+      if (action === 'pay') {
+        const parsed = registration.parse(req.body);
+        const paymentReference = generatePaymentReference();
+        const created = (await rpc('pdf_create_payment_order', {
+          p_hash: key,
+          p_input: parsed,
+          p_target: primary.target,
+          p_payment_ref: paymentReference,
+        })) as {
+          payment_reference: string;
+          amount: number;
+          team_size: number;
+          registration_reference: string;
+          team_name: string;
+          payment_status: string;
+          status: string;
+        };
+        const config = loadBankGatewayConfig();
+        const paymentUrl = buildBankRedirectUrl(
+          { paymentReference: created.payment_reference, amountInr: created.amount },
+          config,
+        );
+        res.json({
+          status: created.status,
+          paymentStatus: created.payment_status,
+          reference: created.registration_reference,
+          paymentReference: created.payment_reference,
+          teamName: created.team_name,
+          size: created.team_size,
+          amount: created.amount,
+          paymentUrl,
+        });
+        return;
+      }
+      if (action === 'retry') {
+        const newRef = generatePaymentReference();
+        const retried = (await rpc('pdf_retry_payment', {
+          p_hash: key,
+          p_new_payment_ref: newRef,
+        })) as {
+          payment_reference: string;
+          amount: number;
+          team_size: number;
+          registration_reference: string;
+          team_name: string;
+          payment_status: string;
+          attempt: number;
+          status: string;
+        };
+        const config = loadBankGatewayConfig();
+        const paymentUrl = buildBankRedirectUrl(
+          { paymentReference: retried.payment_reference, amountInr: retried.amount },
+          config,
+        );
+        res.json({
+          status: retried.status,
+          paymentStatus: retried.payment_status,
+          reference: retried.registration_reference,
+          paymentReference: retried.payment_reference,
+          teamName: retried.team_name,
+          size: retried.team_size,
+          amount: retried.amount,
+          attempt: retried.attempt,
+          paymentUrl,
+        });
+        return;
+      }
+      if (action === 'cancel') {
+        await rpc('pdf_cancel_order', { p_hash: key });
+        res.json({ status: 'cancelled', paymentStatus: 'cancelled' });
+        return;
+      }
       const order = await lookup(key);
       if (action === 'upload') {
         await upload(req, res, order, resolveStore(stores, order));

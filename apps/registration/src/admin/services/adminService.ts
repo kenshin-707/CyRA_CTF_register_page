@@ -395,9 +395,20 @@ export async function updateAdminTimeline(events: TimelineEventItem[]): Promise<
 }
 
 export async function toggleRegistrationOpen(
-  _registrationOpen: boolean,
+  registrationOpen: boolean,
 ): Promise<{ config: EventConfig; registration_state: PublicRegistrationStats }> {
-  throw Error('This action is unavailable in the closed release.');
+  const res = await adminFetch('/api/admin/event-config', {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ registration_open: registrationOpen }),
+  });
+  return parseAdminApiResponse<{
+    config: EventConfig;
+    registration_state: PublicRegistrationStats;
+    error?: string;
+  }>(res, 'Failed to update registration availability');
 }
 
 export async function toggleOutgoingEmailsEnabled(enabled:boolean) {
@@ -482,11 +493,19 @@ export interface RevealedCredentialItem {
   password: string;
 }
 
+export interface RevealedTeamCredentialItem {
+  id: string;
+  teamId: string;
+  teamName: string;
+  password: string;
+}
+
 export async function revealAdminCredentials(params: {
   adminPassword: string;
   credentialIds?: string[];
+  teamIds?: string[];
   category?: TeamCategory;
-}): Promise<RevealedCredentialItem[]> {
+}): Promise<{ credentials: RevealedCredentialItem[]; teamCredentials: RevealedTeamCredentialItem[] }> {
   const res = await adminFetch('/api/credentials/reveal', {
     method: 'POST',
     headers: {
@@ -496,9 +515,13 @@ export async function revealAdminCredentials(params: {
   });
   const data = await parseAdminApiResponse<{
     credentials?: RevealedCredentialItem[];
+    teamCredentials?: RevealedTeamCredentialItem[];
     error?: string;
-  }>(res, 'Failed to reveal participant credentials');
-  return data.credentials ?? [];
+  }>(res, 'Failed to reveal credentials');
+  return {
+    credentials: data.credentials ?? [],
+    teamCredentials: data.teamCredentials ?? [],
+  };
 }
 
 export async function downloadAuthorizedCredentialsCsv(params: {

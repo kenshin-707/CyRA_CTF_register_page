@@ -21,6 +21,7 @@ import {
   revealAdminCredentials,
   toggleCredentialProvisioning,
   triggerGenerateCredentials,
+  type RevealedTeamCredentialItem,
 } from '../services/adminService';
 
 export function CredentialsModule({
@@ -46,6 +47,7 @@ export function CredentialsModule({
   const [busy, setBusy] = useState<string | null>(null);
   const [adminPassword, setAdminPassword] = useState('');
   const [revealedPasswords, setRevealedPasswords] = useState<Record<string, string>>({});
+  const [revealedTeamPasswords, setRevealedTeamPasswords] = useState<Record<string, RevealedTeamCredentialItem>>({});
   const [visibleRows, setVisibleRows] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -140,7 +142,7 @@ export function CredentialsModule({
 
     setBusy('unlock');
     try {
-      const items = await revealAdminCredentials({
+      const { credentials: items, teamCredentials } = await revealAdminCredentials({
         adminPassword,
         credentialIds: credentials.map((c) => c.id),
       });
@@ -148,9 +150,17 @@ export function CredentialsModule({
       for (const item of items) {
         map[item.id] = item.password;
       }
+      const teamMap: Record<string, RevealedTeamCredentialItem> = {};
+      for (const tc of teamCredentials) {
+        teamMap[tc.teamId] = tc;
+      }
       setRevealedPasswords((prev) => ({ ...prev, ...map }));
+      setRevealedTeamPasswords((prev) => ({ ...prev, ...teamMap }));
       setAdminPassword('');
-      onNotice('ok', `Unlocked ${items.length} credential password(s) in memory (audit logged).`);
+      onNotice(
+        'ok',
+        `Unlocked ${items.length} participant credential(s) and ${teamCredentials.length} team password(s) in memory (audit logged).`
+      );
     } catch (err) {
       onNotice('err', err instanceof Error ? err.message : 'Failed to unlock credentials');
     } finally {
@@ -161,6 +171,7 @@ export function CredentialsModule({
 
   const handleLockPasswords = () => {
     setRevealedPasswords({});
+    setRevealedTeamPasswords({});
     setVisibleRows({});
     setAdminPassword('');
     onNotice('ok', 'Cleared unlocked passwords from view.');
@@ -185,7 +196,7 @@ export function CredentialsModule({
         <div>
           <h2 className="font-orbitron text-xl font-bold text-white">Credentials &amp; Passwords</h2>
           <p className="text-xs text-[#BCAEFF]">
-            Individual participant credentials ({total} record(s)). {freshSchema ? 'Issued after payment and document verification.' : 'Generated only after Stage 2 Payment Confirmation.'}
+            Team and individual participant credentials ({total} record(s)). {freshSchema ? 'Issued atomically after payment and document verification. Team leaders must open a Discord ticket for recovery.' : 'Generated only after Stage 2 Payment Confirmation.'}
           </p>
         </div>
 
@@ -294,6 +305,60 @@ export function CredentialsModule({
       </div>
 
       <div className="admin-panel overflow-x-auto rounded-2xl">
+        {Object.keys(revealedTeamPasswords).length > 0 && (
+          <div className="border-b border-[#8B75FF]/25 bg-[#151126]/65 p-4 text-xs">
+            <div className="mb-2 font-orbitron text-xs font-bold uppercase text-[#FF9FCA]">
+              Recovered Team Passwords (Never Regenerated)
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {Object.values(revealedTeamPasswords).map((tc) => {
+                const isShown = Boolean(visibleRows[`team-${tc.teamId}`]);
+                return (
+                  <div
+                    key={tc.teamId}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#8B75FF]/25 bg-[#090814] px-3 py-2"
+                  >
+                    <div>
+                      <div className="font-semibold text-white">{tc.teamName}</div>
+                      <div className="mt-0.5 font-mono text-emerald-300">
+                        {isShown ? tc.password : '••••••••••••••••'}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setVisibleRows((prev) => ({
+                            ...prev,
+                            [`team-${tc.teamId}`]: !prev[`team-${tc.teamId}`],
+                          }))
+                        }
+                        title={isShown ? 'Hide team password' : 'Show team password'}
+                        className="rounded p-1 text-[#BCAEFF] hover:bg-[#8B75FF]/15 hover:text-white"
+                      >
+                        {isShown ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleCopy(`team-pw-${tc.teamId}`, tc.password, 'team password')
+                        }
+                        title="Copy team password"
+                        className="rounded p-1 text-[#BCAEFF] hover:bg-[#8B75FF]/15 hover:text-white"
+                      >
+                        {copiedId === `team-pw-${tc.teamId}` ? (
+                          <Check className="h-3.5 w-3.5 text-emerald-400" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
         <table className="w-full text-left text-xs">
           <thead>
             <tr className="border-b border-[#8B75FF]/20 text-[11px] uppercase tracking-wider text-[#BCAEFF]">
