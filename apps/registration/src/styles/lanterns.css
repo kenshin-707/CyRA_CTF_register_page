@@ -1,0 +1,104 @@
+/* Both lanterns drift along the outer left and right edges of the hero section. */
+.lanterns {
+  --light: .48;
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  user-select: none;
+}
+
+.dark .lanterns { --light: 1; }
+.lantern-left {
+  top: clamp(1.25rem, 6vw, 4.75rem);
+  left: clamp(0.25rem, 1.4vw, 2.25rem);
+  width: clamp(2.15rem, 4.6vw, 4.5rem);
+  --float: 8.7s;
+  --swing: 6.4s;
+  --pulse: 4.6s;
+  --phase: -3.2s;
+  --drift: -3%;
+  --lift: -9%;
+}
+.lantern-right {
+  top: clamp(2.5rem, 14vw, 11rem);
+  right: clamp(0.25rem, 1.4vw, 2.25rem);
+  width: clamp(2rem, 4.2vw, 4.25rem);
+  --float: 10.3s;
+  --swing: 7.9s;
+  --pulse: 5.7s;
+  --phase: -6.8s;
+  --drift: 4%;
+  --lift: -11%;
+}
+
+@media (max-width: 767px) {
+  .lantern-left {
+    top: 0.75rem;
+    left: 0.25rem;
+    width: 2rem;
+    opacity: 0.85;
+  }
+  .lantern-right {
+    top: 2rem;
+    right: 0.25rem;
+    width: 1.85rem;
+    opacity: 0.85;
+  }
+}
+
+.lantern-float { position: absolute; animation: lantern-breeze var(--float) ease-in-out var(--phase) infinite alternate; }
+.lantern-swing {
+  position: relative;
+  isolation: isolate;
+  transform-origin: 50% 4%;
+  animation: lantern-sway var(--swing) ease-in-out var(--phase) infinite alternate;
+}
+
+.lantern-swing img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.lantern-swing::before, .lantern-swing::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  animation: lantern-light var(--pulse) ease-in-out var(--phase) infinite;
+}
+
+/* Static, feathered paint. Only the opacity of the glow changes. */
+.lantern-swing::before {
+  inset: -38% -96% -29%;
+  background:
+    radial-gradient(ellipse 23% 29% at 50% 46%, #fff0c2 5%, #ffd08abe 49%, transparent 100%),
+    radial-gradient(ellipse 36% 38% at 50% 46%, #ffb38aa8, transparent 98%),
+    radial-gradient(ellipse 50% 48% at 50% 48%, #ff8fa87a, transparent 100%);
+  z-index: -1;
+}
+.lantern-swing::after {
+  inset: 0;
+  background: radial-gradient(ellipse 36% 28% at 50% 47%, #fff0c2a6, #ffd08a52 63%, transparent);
+}
+
+@keyframes lantern-breeze {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(var(--drift), var(--lift), 0); }
+}
+@keyframes lantern-sway {
+  from { transform: rotate(-3deg); }
+  to { transform: rotate(3deg); }
+}
+@keyframes lantern-light {
+  0%, 100% { opacity: calc(var(--light) * .67); }
+  50% { opacity: var(--light); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lantern-float, .lantern-swing, .lantern-swing::before, .lantern-swing::after {
+    animation: none;
+    opacity: 1;
+  }
+  .lantern-swing::before, .lantern-swing::after { opacity: calc(var(--light) * .8); }
+}

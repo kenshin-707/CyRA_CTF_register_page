@@ -44,3 +44,9 @@ logs/
 .idea/
 supabase/.temp/
 local_host.py
+# Local typography preview only, pending web licensing
+apps/registration/public/fonts/Brushty.woff2
+
+# Local reference artwork only
+CyRA Festival Flyer.webp
+CyRA Festival_lamp.png

@@ -26,10 +26,18 @@ export function Navbar({
   onSectionSelected,
 }: NavbarProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const mobileMenuButtonRef = useRef<HTMLButtonElement | null>(null);
   const mobileMenuRef = useRef<HTMLDivElement | null>(null);
   const location = useLocation();
   const { handleSectionClick, handleRegisterClick } = useNavigationHelpers(onSectionSelected);
+
+  useEffect(() => {
+    const updateScrolled = () => setScrolled(window.scrollY > 24);
+    updateScrolled();
+    window.addEventListener('scroll', updateScrolled, { passive: true });
+    return () => window.removeEventListener('scroll', updateScrolled);
+  }, []);
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -76,7 +84,7 @@ export function Navbar({
   const isSectionActive = (id: HomeSectionId) => isHomeRoute && activeSection === id;
 
   const navLinkClass = (active: boolean) =>
-    `whitespace-nowrap rounded-lg px-2 lg:px-3 py-2 text-xs lg:text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 ${
+    `whitespace-nowrap rounded-lg px-2 xl:px-3 py-2 text-xs xl:text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 ${
       active ? ACTIVE_LINK_CLASS : INACTIVE_LINK_CLASS
     }`;
 
@@ -89,7 +97,13 @@ export function Navbar({
 
   return (
     <header className="sticky top-2.5 z-30 mx-auto w-full max-w-7xl px-2.5 sm:top-3.5 sm:px-6 lg:px-8">
-      <div className="rounded-2xl border border-white/65 bg-white/55 shadow-[0_8px_32px_rgba(36,21,77,0.09)] backdrop-blur-xl transition-colors duration-200 dark:border-white/15 dark:bg-[#100E1D]/60 dark:shadow-[0_10px_36px_rgba(0,0,0,0.45)]">
+      <div
+        className={`border transition-[background-color,border-color,box-shadow,backdrop-filter] duration-200 ${
+          scrolled
+            ? 'rounded-2xl border-white/60 bg-white/55 shadow-[0_8px_28px_rgba(36,21,77,0.08)] backdrop-blur-xl dark:border-white/15 dark:bg-[#100E1D]/65 dark:shadow-[0_10px_32px_rgba(0,0,0,0.42)]'
+            : 'border-transparent bg-transparent'
+        }`}
+      >
         <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 sm:px-5 sm:py-3">
           <a
             href="/#Home"
@@ -115,7 +129,7 @@ export function Navbar({
           </a>
 
           {/* Public Navigation: Home, About, Timeline, Prizes, Rules, Contact, Register */}
-          <nav className="hidden items-center gap-0.5 md:flex lg:gap-1">
+          <nav className="hidden items-center gap-0.5 lg:flex xl:gap-1">
           <a
             href="/#Home"
             onClick={(e) => handleSectionClick(e, 'Home')}
@@ -200,7 +214,7 @@ export function Navbar({
             aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
             aria-expanded={mobileOpen}
             aria-controls="mobile-nav-menu"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-indigo-brand/20 bg-white/55 text-deep-violet backdrop-blur-md hover:border-raspberry hover:text-raspberry focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 dark:border-white/15 dark:bg-white/5 dark:text-dark-text md:hidden"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-indigo-brand/20 bg-white/55 text-deep-violet backdrop-blur-md hover:border-raspberry hover:text-raspberry focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-raspberry/40 dark:border-white/15 dark:bg-white/5 dark:text-dark-text lg:hidden"
           >
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
@@ -211,7 +225,9 @@ export function Navbar({
         <div
           id="mobile-nav-menu"
           ref={mobileMenuRef}
-          className="rounded-b-2xl border-t border-indigo-brand/15 bg-white/95 px-4 py-3 shadow-lg backdrop-blur-xl dark:border-white/10 dark:bg-[#100E1D]/95 md:hidden"
+          className={`border-t border-indigo-brand/15 bg-white/95 px-4 py-3 shadow-lg backdrop-blur-xl dark:border-white/10 dark:bg-[#100E1D]/95 lg:hidden ${
+            scrolled ? 'rounded-b-2xl' : 'mt-2 rounded-2xl border'
+          }`}
         >
           <div className="flex flex-col gap-1">
             <a

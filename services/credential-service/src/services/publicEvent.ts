@@ -26,13 +26,10 @@ const eventFields = z.object({
   contact_phone: contact,
   discord_invite_url: contact,
   student_coordinator_1_name: contact,
-  student_coordinator_1_email: contact,
   student_coordinator_1_phone: contact,
   student_coordinator_2_name: contact,
-  student_coordinator_2_email: contact,
   student_coordinator_2_phone: contact,
   staff_coordinator_name: contact,
-  staff_coordinator_email: contact,
   staff_coordinator_phone: contact,
 });
 
@@ -47,6 +44,12 @@ async function load() {
   if (error || !data || !Number.isFinite(Date.parse(data.updated_at)))
     throw Error('Event unavailable');
   const event = eventFields.parse(data);
+  // Avoid republishing a private address accidentally copied into the support field.
+  const support = event.contact_email?.trim().toLowerCase();
+  if (support && [data.student_coordinator_1_email, data.student_coordinator_2_email, data.staff_coordinator_email]
+    .some((email) => email?.trim().toLowerCase() === support)) {
+    delete event.contact_email;
+  }
   if (event.min_team_size > event.max_team_size) throw Error('Invalid event');
   const projected = publicSchedule(data);
   const schedule = {

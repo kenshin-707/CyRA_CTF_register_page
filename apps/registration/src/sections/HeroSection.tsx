@@ -1,3 +1,4 @@
+import { FloatingLanterns } from '../components/FloatingLanterns';
 import { FEE_PER_PARTICIPANT_INR } from '../lib/constants';
 import {labels,ist,windowState} from '../lib/schedule';
 import { Link } from 'react-router-dom';
@@ -112,6 +113,8 @@ export function HeroSection({
             'radial-gradient(circle, rgba(200,8,88,0.1) 0%, rgba(91,61,245,0.1) 45%, transparent 72%)',
         }}
       />
+
+      <FloatingLanterns />
 
       <div className="relative z-20 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="grid items-center gap-12 lg:grid-cols-12">
@@ -319,7 +322,7 @@ export function HeroSection({
                 </div>
               </div>
               <p className="mt-3 max-w-xl text-sm leading-relaxed text-deep-violet/85 dark:text-dark-lavender/90">
-                Sree Sakthi Engineering College promotes academic excellence through outcome-based education, experienced faculty, and advanced learning facilities. With opportunities in research, technical events, innovation, and industry collaboration, the institution empowers students to become skilled professionals and responsible citizens.
+                Sree Sakthi Engineering College fosters academic excellence through industry-focused education, research and innovation, empowering students to become skilled professionals and responsible citizens.
               </p>
             </div>
 
@@ -335,7 +338,9 @@ export function HeroSection({
                   className="h-12 w-auto shrink-0 object-contain"
                 />
               </div>
-              <div className="mt-3 flex-1 min-h-[4.5rem]" aria-label="EMTRON description container" />
+              <p className="mt-3 max-w-xl text-sm leading-relaxed text-deep-violet/85 dark:text-dark-lavender/90">
+                EMTRON partners with the CyRA Community to bring students a competitive cybersecurity experience through hands-on challenges, teamwork and technical innovation.
+              </p>
             </div>
           </div>
         </div>

@@ -33,12 +33,9 @@ const snapshot = z.object({
     discord_invite_url: contact,
     student_coordinator_1_name: contact,
     student_coordinator_1_phone: contact,
-    student_coordinator_1_email: contact,
     student_coordinator_2_name: contact,
     student_coordinator_2_phone: contact,
-    student_coordinator_2_email: contact,
     staff_coordinator_name: contact,
-    staff_coordinator_email: contact,
     staff_coordinator_phone: contact,
   }),
   schedule: z.object({

@@ -65,3 +65,26 @@ it('discards an earlier response arriving after invalidation', async () => {
   expect((await old).event.event_name).toBe('New');
   expect(query).toHaveBeenCalledTimes(2);
 });
+
+it('keeps coordinator emails private while projecting names, phones and community support', async () => {
+  const row = {
+    ...data,
+    contact_email: 'community@example.invalid',
+    student_coordinator_1_name: 'Coordinator',
+    student_coordinator_1_phone: '12345',
+    student_coordinator_1_email: 'private1@example.invalid',
+    student_coordinator_2_email: 'private2@example.invalid',
+    staff_coordinator_email: 'private3@example.invalid',
+  };
+  query.mockResolvedValue({ data: row });
+  const { event } = await readPublicEvent();
+  expect(event).toMatchObject({
+    contact_email: row.contact_email,
+    student_coordinator_1_name: row.student_coordinator_1_name,
+    student_coordinator_1_phone: row.student_coordinator_1_phone,
+  });
+  expect(Object.keys(event).filter((key) => key.endsWith('_email'))).toEqual(['contact_email']);
+  invalidatePublicEvent();
+  query.mockResolvedValue({ data: { ...row, contact_email: row.staff_coordinator_email.toUpperCase() } });
+  expect((await readPublicEvent()).event.contact_email).toBeUndefined();
+});

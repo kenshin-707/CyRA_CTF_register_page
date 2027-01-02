@@ -47,3 +47,9 @@ performance-audit/
 history/
 prelaunch/
 offline-fixtures/
+# Local typography preview only, pending web licensing
+apps/registration/public/fonts/Brushty.woff2
+
+# Local reference artwork only
+CyRA Festival Flyer.webp
+CyRA Festival_lamp.png
