@@ -1,3 +1,4 @@
+import { FEE_PER_PARTICIPANT_INR } from '../lib/constants';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
@@ -44,19 +45,52 @@ export function CheckoutUnavailable() {
   );
 }
 
+type OrderDisplay = Pick<ReviewInput, 'teamName' | 'teamCategory' | 'collegeName'> & {
+  participants: { full_name: string; email: string }[];
+};
+
+export function CheckoutPreview() {
+  return (
+    <main className="public-ui min-h-screen bg-pink-50 px-4 py-10 dark:bg-dark-bg">
+      <div className="mx-auto max-w-5xl">
+        <p className="mb-6 rounded-2xl bg-indigo-brand p-4 font-semibold text-white">
+          Read-only checkout preview · Synthetic team details · Payment integration pending.
+          No registration or payment can be made here.
+        </p>
+        <CheckoutPage
+          preview
+          eventName="CyRA CTF 1.0"
+          fee={FEE_PER_PARTICIPANT_INR}
+          input={{
+            teamName: 'Demo Sakura',
+            teamCategory: 'external',
+            collegeName: 'Example College',
+            participants: [
+              { full_name: 'Demo Leader', email: 'leader@example.invalid' },
+              { full_name: 'Demo Member', email: 'member@example.invalid' },
+            ],
+          }}
+        />
+      </div>
+    </main>
+  );
+}
+
 export function CheckoutPage({
+  preview,
   input,
   eventName,
   fee,
   edit,
   cancel,
 }: {
-  input: ReviewInput;
+  input: OrderDisplay;
   eventName: string;
   fee: number;
-  edit: () => void;
-  cancel: () => void;
-}) {
+} & (
+  | { preview: true; edit?: never; cancel?: never }
+  | { preview?: false; edit: () => void; cancel: () => void }
+)) {
   const [notice, setNotice] = useState('');
   const reduce = useReducedMotion();
   const members = input.participants;
@@ -114,6 +148,7 @@ export function CheckoutPage({
               </li>
             ))}
           </ol>
+          {preview ? <p className="mt-5">Demo only · No document collected.</p> : <>
           <p className="mt-5 flex items-center gap-2 rounded-xl bg-emerald-500/10 p-3 text-sm font-semibold text-emerald-800 dark:text-emerald-200">
             <CheckCircle2 size={18} className="shrink-0" /> Team PDF validated
           </p>
@@ -125,6 +160,7 @@ export function CheckoutPage({
           >
             <Pencil size={16} /> Edit Registration
           </button>
+          </>}
         </section>
         <section className={card}>
           <h2 className={heading}>
@@ -146,7 +182,8 @@ export function CheckoutPage({
           </dl>
           <button
             type="button"
-            onClick={() => setNotice(beginCollegePayment())}
+            disabled={preview}
+            onClick={preview ? undefined : () => setNotice(beginCollegePayment())}
             className="flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-[#c80858] px-4 py-3 text-lg font-bold text-white shadow-md transition hover:bg-[#a60649] focus-visible:ring-4 focus-visible:ring-pink-400/50"
           >
             Pay Now {total} <ArrowRight size={19} />
@@ -167,7 +204,7 @@ export function CheckoutPage({
             <PolicyLink to="/terms">Terms and Conditions</PolicyLink>
             <PolicyLink to="/privacy">Privacy Policy</PolicyLink>
           </p>
-          <CancelRegistration cancel={cancel} />
+          {!preview && <CancelRegistration cancel={cancel} />}
         </section>
       </div>
     </motion.div>

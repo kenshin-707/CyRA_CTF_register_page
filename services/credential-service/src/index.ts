@@ -1,3 +1,4 @@
+import { collegeCallback } from './payment/collegeGateway.js';
 import { authRouter, AuthFailure } from './security/auth.js';
 import { freshSchema } from './config/schema.js';
 import { pdfDriveFromEnv } from './pdf/storage.js';
@@ -33,6 +34,7 @@ export function createApp() {
       allowedHeaders: ['Content-Type', 'X-Pdf-Session'],
     }),
   );
+  app.all('/register/payment/callback', collegeCallback);
   app.use(express.json({ limit: '1mb' }));
 
   const standardLimiter = rateLimit({

@@ -1,3 +1,4 @@
+import { CheckoutPreview } from './pages/CheckoutPage';
 import { labels } from "./lib/schedule";
 import { useReadiness } from "./registration/Readiness";
 import { Suspense, lazy, useEffect, useState } from "react";
@@ -143,6 +144,7 @@ export function App() {
             </Suspense>
           }
         />
+        <Route path="/checkout/preview" element={<CheckoutPreview />} />
         <Route path="/*" element={<PublicExperience />} />
       </Routes>
     </BrowserRouter>

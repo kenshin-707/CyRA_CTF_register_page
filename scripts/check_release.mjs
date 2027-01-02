@@ -50,6 +50,18 @@ try {
     });
     assert.equal(r.status, 404, path);
   }
+  const callback = 'http://127.0.0.1:' + server.address().port + '/register/payment/callback';
+  for (const [method, body, status] of [
+    ['GET', undefined, 200], ['POST', '{"paid":true}', 503],
+    ['POST', '{', 503], ['POST', 'x'.repeat(65537), 413], ['PUT', '', 405],
+  ]) {
+    const r = await fetch(callback, { method, body, headers: { 'Content-Type': 'application/json' } });
+    assert.equal(r.status, status);
+    assert.match(r.headers.get('cache-control'), /no-store/);
+    assert.deepEqual(await r.json(), method === 'GET'
+      ? { reachable: true, integration: 'pending' } : { integration: 'pending' });
+  }
+  console.log('PASS pending callback, invalid JSON and size limit');
   console.log('PASS compiled fresh client and server exclude test entry points');
 } finally {
   server.close();

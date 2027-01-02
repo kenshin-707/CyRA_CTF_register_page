@@ -102,7 +102,7 @@ export function HeroSection({
   return (
     <section
       id="Home"
-      className="relative scroll-mt-24 overflow-hidden border-b border-indigo-brand/15 pb-16 pt-10 dark:border-white/10 sm:pb-24 sm:pt-14"
+      className="relative scroll-mt-24 overflow-hidden border-b border-indigo-brand/15 pb-7 pt-10 dark:border-white/10 sm:pb-9 sm:pt-14"
     >
       {/* Subtle Sakura / Cyber Ambient Glow */}
       <div
@@ -114,7 +114,7 @@ export function HeroSection({
         }}
       />
 
-      <FloatingLanterns />
+
 
       <div className="relative z-20 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="grid items-center gap-12 lg:grid-cols-12">
@@ -124,19 +124,13 @@ export function HeroSection({
             transition={{ duration: 0.7 }}
             className="lg:col-span-7"
           >
-            <div className="inline-flex items-center gap-2 rounded-full border border-raspberry/35 bg-raspberry/10 px-4 py-1.5 text-xs font-bold uppercase tracking-[0.24em] text-raspberry dark:border-raspberry-bright/45 dark:bg-raspberry/20 dark:text-raspberry-rose">
-              <span className="h-2 w-2 rounded-full bg-raspberry dark:bg-raspberry-rose" />
-              THE CYRA COMMUNITY PRESENTS
+            <div className="hero-lockup">
+              <FloatingLanterns />
+              <p className="hero-presenter">THE CYRA COMMUNITY PRESENTS</p>
+              <h1><img src="/title_card.webp" alt="CYRA CTF 1.0" width="955" height="253" /></h1>
             </div>
 
-            <h1 className="mt-6 font-orbitron text-4xl font-black tracking-tight text-deep-violet dark:text-dark-text sm:text-6xl lg:text-7xl">
-              CyRA{' '}
-              <span className="bg-gradient-to-r from-indigo-brand via-[#94226E] to-raspberry bg-clip-text text-transparent dark:from-dark-primary dark:via-[#C8438C] dark:to-raspberry-bright">
-                CTF 1.0
-              </span>
-            </h1>
-
-            <h3 className="mt-4 font-jp text-xl font-semibold tracking-wide text-deep-violet/90 dark:text-dark-lavender sm:text-2xl">
+            <h3 className="mt-2 font-jp text-xl font-semibold tracking-wide text-deep-violet/90 dark:text-dark-lavender sm:text-2xl">
               The Battlefield of Sakura Awaits
             </h3>
 
@@ -302,14 +296,14 @@ export function HeroSection({
         </div>
 
         {/* Institutional & Association Information */}
-        <div className="mt-12 border-t border-indigo-brand/15 pt-8 dark:border-white/10">
-          <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-deep-violet/75 dark:text-dark-lavender/80">
+        <div className="mt-8 border-t border-indigo-brand/15 pt-5 dark:border-white/10">
+          <p className="font-mono text-sm font-semibold tracking-wide text-deep-violet/75 dark:text-dark-lavender/80">
             Hosted &amp; Organized in Association With
           </p>
-          <div className="mt-4 grid gap-5 md:grid-cols-2">
+          <div className="association-grid mt-3 grid gap-4 md:grid-cols-2">
             {/* Left: Sree Sakthi Engineering College */}
-            <div className="glass-panel rounded-2xl p-6 transition hover:border-raspberry/40 dark:hover:border-raspberry-bright/45">
-              <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="glass-panel rounded-2xl p-4 lg:p-5 transition hover:border-raspberry/40 dark:hover:border-raspberry-bright/45">
+              <div className="association-heading">
                 <h4 className="font-orbitron text-base font-bold text-deep-violet dark:text-dark-text">
                   Sree Sakthi Engineering College
                 </h4>
@@ -317,18 +311,18 @@ export function HeroSection({
                   <img
                     src="/college_logo.png"
                     alt="Sree Sakthi Engineering College"
-                    className="h-9 w-auto max-w-[190px] object-contain"
+                    className="h-9 w-full lg:h-12 object-contain"
                   />
                 </div>
               </div>
-              <p className="mt-3 max-w-xl text-sm leading-relaxed text-deep-violet/85 dark:text-dark-lavender/90">
+              <p className="mt-2.5 max-w-[52ch] text-sm leading-relaxed text-deep-violet/85 dark:text-dark-lavender/90">
                 Sree Sakthi Engineering College fosters academic excellence through industry-focused education, research and innovation, empowering students to become skilled professionals and responsible citizens.
               </p>
             </div>
 
-            {/* Right: EMTRON (space ready for future description) */}
-            <div className="glass-panel flex flex-col rounded-2xl p-6 transition hover:border-raspberry/40 dark:hover:border-raspberry-bright/45">
-              <div className="flex items-center justify-between gap-4">
+            {/* Right: EMTRON */}
+            <div className="glass-panel flex flex-col rounded-2xl p-4 lg:p-5 transition hover:border-raspberry/40 dark:hover:border-raspberry-bright/45">
+              <div className="association-heading">
                 <h4 className="font-orbitron text-base font-bold text-deep-violet dark:text-dark-text">
                   EMTRON
                 </h4>
@@ -338,7 +332,7 @@ export function HeroSection({
                   className="h-12 w-auto shrink-0 object-contain"
                 />
               </div>
-              <p className="mt-3 max-w-xl text-sm leading-relaxed text-deep-violet/85 dark:text-dark-lavender/90">
+              <p className="mt-2.5 max-w-[52ch] text-sm leading-relaxed text-deep-violet/85 dark:text-dark-lavender/90">
                 EMTRON partners with the CyRA Community to bring students a competitive cybersecurity experience through hands-on challenges, teamwork and technical innovation.
               </p>
             </div>
