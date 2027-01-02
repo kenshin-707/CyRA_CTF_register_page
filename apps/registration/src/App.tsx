@@ -1,7 +1,7 @@
 import { labels } from "./lib/schedule";
 import { useReadiness } from "./registration/Readiness";
 import { Suspense, lazy, useEffect, useState } from "react";
-import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { Footer } from "./components/Footer";
 import { Navbar } from "./components/Navbar";
@@ -99,9 +99,13 @@ function PublicExperience() {
             }
           />
           <Route path="/register" element={registration} />
-          <Route path="/checkout" element={registration} />
+          <Route path="/register/checkout" element={registration} />
+          <Route path="/register/payment/waiting" element={registration} />
+          <Route path="/register/payment/failed" element={registration} />
+          <Route path="/register/payment/cancelled" element={registration} />
+          <Route path="/register/success" element={registration} />
           <Route
-            path="/register/payment/callback"
+            path="/register/payment/return"
             element={
               <section className="relative z-20 mx-auto my-16 max-w-xl px-4">
                 <div className="glass-panel-elevated space-y-4 rounded-3xl p-7 text-center">
@@ -115,6 +119,7 @@ function PublicExperience() {
               </section>
             }
           />
+          <Route path="/checkout" element={<Navigate to="/register/checkout" replace />} />
           <Route path="/contact" element={<ContactPage config={config} />} />
           <Route path="/rules" element={<RulesPage config={config} />} />
           <Route path="/terms" element={<TermsPage config={config} />} />

@@ -7,9 +7,12 @@ The linked project is cyra-ctf-register-page under kenshins-projects-35804e0b. I
 | Purpose | Target |
 |---|---|
 | Homepage | https://cyra-ctf.vercel.app/ |
-| Closed registration | https://cyra-ctf.vercel.app/register |
-| Protected checkout | https://cyra-ctf.vercel.app/checkout |
-| Proposed return only, inactive | https://cyra-ctf.vercel.app/register/payment/callback |
+| Registration wizard | https://cyra-ctf.vercel.app/register |
+| Protected checkout (legacy `/checkout` redirects here) | https://cyra-ctf.vercel.app/register/checkout |
+| Payment waiting / return / failed / cancelled / success | https://cyra-ctf.vercel.app/register/payment/{waiting,return,failed,cancelled} and /register/success |
+| Backend payment initiate (`POST`) | https://cyra-ctf.vercel.app/register/payment/initiate |
+| Backend payment status (`GET`) | https://cyra-ctf.vercel.app/register/payment/status |
+| Backend payment callback (`GET`/`HEAD`/`POST`, pending) | https://cyra-ctf.vercel.app/register/payment/callback |
 | Admin login | https://cyra-ctf.vercel.app/k3nsh1n |
 | Backend health | https://cyra-ctf.vercel.app/api/health |
 | Public event and timeline | https://cyra-ctf.vercel.app/api/public/stats and https://cyra-ctf.vercel.app/api/public/timeline |

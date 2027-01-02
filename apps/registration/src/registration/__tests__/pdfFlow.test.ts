@@ -36,9 +36,9 @@ it('respects the server delay and reconciles before retrying a busy transfer', a
   await vi.advanceTimersByTimeAsync(1);
   await run;
   expect(post.mock.calls.map(([path]) => path)).toEqual([
-    '/api/pdf/status',
+    '/register/payment/status',
     '/api/pdf/upload',
-    '/api/pdf/status',
+    '/register/payment/status',
     '/api/pdf/finish',
   ]);
 });
@@ -67,7 +67,7 @@ it('uploads once after verification and finalizes without further user input',as
   const {post,options}=fixture();
   for(const status of ['paid','stored','complete']) post.mockResolvedValueOnce(Response.json({status}));
   await runPdfFlow(options);
-  expect(post.mock.calls.map(([url])=>url)).toEqual(['/api/pdf/status','/api/pdf/upload','/api/pdf/finish']);
+  expect(post.mock.calls.map(([url])=>url)).toEqual(['/register/payment/status','/api/pdf/upload','/api/pdf/finish']);
 });
 
 it('reconciles a lost upload and a lost completion without repeating either', async () => {

@@ -1,5 +1,5 @@
 import { FloatingLanterns } from '../components/FloatingLanterns';
-import { useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   Check,
@@ -410,6 +410,12 @@ export function PdfCheckout({
   const [result, setResult] = useState<Result>();
   const [file, setFile] = useState<File | undefined>(initialFile);
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const normalizedPath = pathname.replace(/\/$/, '').toLowerCase();
+  const onWaitingRoute = normalizedPath === '/register/payment/waiting';
+  const onFailedRoute = normalizedPath === '/register/payment/failed';
+  const onCancelledRoute = normalizedPath === '/register/payment/cancelled';
+  const onSuccessRoute = normalizedPath === '/register/success';
   const [acceptedFee, setAcceptedFee] = useState<number>();
   const consent = acceptedFee !== undefined && acceptedFee === feePerParticipant;
   const [busy, setBusy] = useState(false);
@@ -464,11 +470,15 @@ export function PdfCheckout({
         retrying: setAttempt,
         onPaymentRedirect(url) {
           setPaymentUrl(url);
+          navigate('/register/payment/waiting');
           const tab = window.open(url, '_blank', 'noopener,noreferrer');
           if (!tab) setPopupBlocked(true);
         },
         update(data) {
           setResult(data);
+          if (data.status === 'failed') navigate('/register/payment/failed', { replace: true });
+          if (data.status === 'cancelled') navigate('/register/payment/cancelled', { replace: true });
+          if (data.status === 'complete') navigate('/register/success', { replace: true });
           if (['complete', 'cancelled'].includes(data.status)) {
             sessionStorage.removeItem(session);
           }
@@ -557,6 +567,66 @@ export function PdfCheckout({
 
   if (state === 'complete' && result) {
     return <SuccessCredentials result={result} />;
+  }
+
+  if (onSuccessRoute && (!state || state !== 'complete')) {
+    return (
+      <section className={panel}>
+        <h2 className="font-orbitron text-xl font-bold">Registration Confirmation Unavailable</h2>
+        <p className="text-sm leading-relaxed text-slate-700 dark:text-[#cec8df]">
+          This page cannot confirm payment or display credentials without an active verified
+          registration in this session. Credentials are shown only once immediately after completion.
+        </p>
+        <Link to="/register" replace className={button}>
+          Return to Registration
+        </Link>
+      </section>
+    );
+  }
+
+  if (onCancelledRoute && !isCancelled) {
+    return (
+      <section className={panel}>
+        <h2 className="font-orbitron text-xl font-bold">Registration Cancelled</h2>
+        <p className="text-sm leading-relaxed text-slate-700 dark:text-[#cec8df]">
+          No active payment session is in progress. Start a fresh registration if you wish to
+          participate.
+        </p>
+        <Link to="/register" replace className={button}>
+          Start Fresh Registration
+        </Link>
+      </section>
+    );
+  }
+
+  if (onFailedRoute && !isFailed) {
+    return (
+      <section className={panel}>
+        <h2 className="font-orbitron text-xl font-bold">No Failed Payment Session</h2>
+        <p className="text-sm leading-relaxed text-slate-700 dark:text-[#cec8df]">
+          No failed payment attempt is active in this tab. Return to registration to begin or resume
+          your order.
+        </p>
+        <Link to="/register" replace className={button}>
+          Return to Registration
+        </Link>
+      </section>
+    );
+  }
+
+  if (onWaitingRoute && !isWaiting && !isProgressing && !state && !hasPdfSession()) {
+    return (
+      <section className={panel}>
+        <h2 className="font-orbitron text-xl font-bold">No Active Payment Session</h2>
+        <p className="text-sm leading-relaxed text-slate-700 dark:text-[#cec8df]">
+          Start from registration and checkout before waiting for payment confirmation. Direct
+          navigation cannot confirm payment.
+        </p>
+        <Link to="/register" replace className={button}>
+          Return to Registration
+        </Link>
+      </section>
+    );
   }
 
   if (isWaiting) {

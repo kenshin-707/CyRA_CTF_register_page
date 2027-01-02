@@ -107,7 +107,11 @@ export function useReadiness(
   const location = useLocation();
   const navigate = useNavigate();
   const here = location.pathname.replace(/\/$/, '').toLowerCase() === '/register';
-  const inWizard = here || /^\/checkout\/*$/i.test(location.pathname);
+  const inWizard =
+    here ||
+    /^\/register\/(?:checkout|payment\/(?:waiting|failed|cancelled)|success)\/*$/i.test(
+      location.pathname,
+    );
   const [started, setStarted] = useState(false);
   const [cancelled, setCancelled] = useState(false);
   const [opener, setOpener] = useState<HTMLAnchorElement | null>(null);

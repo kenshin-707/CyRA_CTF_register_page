@@ -19,9 +19,22 @@ function getApp() {
 export default function handler(req: IncomingMessage, res: ServerResponse) {
   try {
     const incoming = new URL(req.url || '/', 'http://localhost');
-    if (incoming.pathname === '/register/payment/callback' ||
-        (incoming.pathname === '/api/index' && incoming.searchParams.has('__collegeCallback'))) {
+    const paymentPath = incoming.searchParams.get('__paymentPath');
+    if (
+      incoming.pathname === '/register/payment/callback' ||
+      (incoming.pathname === '/api/index' && incoming.searchParams.has('__collegeCallback'))
+    ) {
       req.url = '/register/payment/callback';
+    } else if (
+      incoming.pathname === '/register/payment/initiate' ||
+      (incoming.pathname === '/api/index' && paymentPath === 'initiate')
+    ) {
+      req.url = '/register/payment/initiate';
+    } else if (
+      incoming.pathname === '/register/payment/status' ||
+      (incoming.pathname === '/api/index' && paymentPath === 'status')
+    ) {
+      req.url = '/register/payment/status';
     } else if (req.url && req.url.startsWith('/api/index')) {
       const parsed = new URL(req.url, 'http://localhost');
       const apiPath = parsed.searchParams.get('__apiPath');

@@ -319,6 +319,103 @@ async function reconcileStorage(o: Order, store: PdfStore) {
   return lookup(o.session_hash);
 }
 
+// Shared canonical handlers used by both /register/payment/* and /api/pdf/*.
+export async function initiatePaymentOrder(req: Request, res: Response, target: string) {
+  const key = parseKey(req);
+  const parsed = registration.parse(req.body);
+  const paymentReference = generatePaymentReference();
+  const created = (await rpc('pdf_create_payment_order', {
+    p_hash: key,
+    p_input: parsed,
+    p_target: target,
+    p_payment_ref: paymentReference,
+  })) as {
+    payment_reference: string;
+    amount: number;
+    team_size: number;
+    registration_reference: string;
+    team_name: string;
+    payment_status: string;
+    status: string;
+  };
+  const config = loadBankGatewayConfig();
+  const paymentUrl = buildBankRedirectUrl(
+    { paymentReference: created.payment_reference, amountInr: created.amount },
+    config,
+  );
+  res.json({
+    status: created.status,
+    paymentStatus: created.payment_status,
+    reference: created.registration_reference,
+    paymentReference: created.payment_reference,
+    teamName: created.team_name,
+    size: created.team_size,
+    amount: created.amount,
+    paymentUrl,
+  });
+}
+
+export async function readPaymentStatus(req: Request, res: Response, stores: readonly PdfStore[]) {
+  const key = parseKey(req);
+  const order = await lookup(key);
+  const current =
+    order.paid_at && order.reserved_id && !order.file_id
+      ? await reconcileStorage(order, resolveStore(stores, order))
+      : order;
+  res.json(summary(current));
+}
+
+export function createCanonicalPaymentRouter(
+  primary: PdfStore,
+  previous: readonly PdfStore[] = [],
+  options: { paymentEnabled?: boolean } = {},
+) {
+  const stores = [primary, ...previous];
+  if (primary.provider !== 'drive') throw Error('Drive required');
+  const paymentEnabled = () => options.paymentEnabled ?? isRealPaymentEnabled(loadBankGatewayConfig());
+  const router = Router();
+  router.use((req, res, next) => {
+    res.set('Cache-Control', 'private, no-store');
+    const origin = req.get('origin');
+    if (!freshSchema() || (origin && !getEnv().corsOrigins.includes(origin))) {
+      res.sendStatus(403);
+      return;
+    }
+    next();
+  });
+  router.post('/initiate', async (req, res) => {
+    const origin = req.get('origin');
+    if (!origin || !getEnv().corsOrigins.includes(origin)) {
+      res.sendStatus(403);
+      return;
+    }
+    if (!paymentEnabled()) {
+      res.status(503).json({
+        integration: 'pending',
+        error: 'Payment gateway integration is currently pending. Online payments will be available soon.',
+      });
+      return;
+    }
+    try {
+      await initiatePaymentOrder(req, res, primary.target);
+    } catch {
+      res.status(409).json({
+        error: 'Unable to initiate payment. Check registration availability and your details.',
+      });
+    }
+  });
+  router.get('/status', async (req, res) => {
+    try {
+      await readPaymentStatus(req, res, stores);
+    } catch {
+      res.status(409).json({
+        error: 'Unable to verify payment status. Check your session or resume your existing order.',
+      });
+    }
+  });
+  return router;
+}
+
 // Only the server selects a target for new orders. Register previous targets for recovery.
 export function createPdfRouter(
   primary: PdfStore,
@@ -438,37 +535,7 @@ export function createPdfRouter(
       }
       const key = parseKey(req);
       if (action === 'pay') {
-        const parsed = registration.parse(req.body);
-        const paymentReference = generatePaymentReference();
-        const created = (await rpc('pdf_create_payment_order', {
-          p_hash: key,
-          p_input: parsed,
-          p_target: primary.target,
-          p_payment_ref: paymentReference,
-        })) as {
-          payment_reference: string;
-          amount: number;
-          team_size: number;
-          registration_reference: string;
-          team_name: string;
-          payment_status: string;
-          status: string;
-        };
-        const config = loadBankGatewayConfig();
-        const paymentUrl = buildBankRedirectUrl(
-          { paymentReference: created.payment_reference, amountInr: created.amount },
-          config,
-        );
-        res.json({
-          status: created.status,
-          paymentStatus: created.payment_status,
-          reference: created.registration_reference,
-          paymentReference: created.payment_reference,
-          teamName: created.team_name,
-          size: created.team_size,
-          amount: created.amount,
-          paymentUrl,
-        });
+        await initiatePaymentOrder(req, res, primary.target);
         return;
       }
       if (action === 'retry') {
@@ -509,6 +576,10 @@ export function createPdfRouter(
         res.json({ status: 'cancelled', paymentStatus: 'cancelled' });
         return;
       }
+      if (action === 'status') {
+        await readPaymentStatus(req, res, stores);
+        return;
+      }
       const order = await lookup(key);
       if (action === 'upload') {
         await upload(req, res, order, resolveStore(stores, order));
@@ -518,11 +589,6 @@ export function createPdfRouter(
         res.json(await finish(order));
         return;
       }
-      const current =
-        order.paid_at && order.reserved_id && !order.file_id
-          ? await reconcileStorage(order, resolveStore(stores, order))
-          : order;
-      res.json(summary(current));
     } catch {
       res.status(409).json({
         error:

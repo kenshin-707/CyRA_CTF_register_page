@@ -36,12 +36,29 @@
           "value": "no-store"
         }
       ]
+    },
+    {
+      "source": "/register/payment/(initiate|status|callback)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
     }
   ],
   "rewrites": [
     {
       "source": "/register/payment/callback",
       "destination": "/api/index?__collegeCallback=1"
+    },
+    {
+      "source": "/register/payment/initiate",
+      "destination": "/api/index?__paymentPath=initiate"
+    },
+    {
+      "source": "/register/payment/status",
+      "destination": "/api/index?__paymentPath=status"
     },
     {
       "source": "/api/(.*)",

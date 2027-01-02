@@ -1,4 +1,4 @@
-import { useMatch } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { CheckoutUnavailable } from './CheckoutPage';
 import { labels } from '../lib/schedule';
 import type { useReadiness } from '../registration/Readiness';
@@ -18,17 +18,25 @@ export function RegisterPage({
   config: EventConfig;
   stats: PublicRegistrationStats | null;
 }) {
-  const checkout = !!useMatch('/checkout');
+  const { pathname } = useLocation();
+  const normalized = pathname.replace(/\/$/, '').toLowerCase();
+  const checkout = normalized === '/register/checkout';
+  const paymentOrSuccess =
+    normalized === '/register/payment/waiting' ||
+    normalized === '/register/payment/failed' ||
+    normalized === '/register/payment/cancelled' ||
+    normalized === '/register/success';
+  const subRoute = checkout || paymentOrSuccess;
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
-
   if (checkout && (!readiness.started || readiness.recovery)) return <CheckoutUnavailable />;
+  if (paymentOrSuccess && !readiness.started) return <div className="relative z-20 mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:px-8"><PdfCheckout /></div>;
   return (
     <div
-      className={`relative z-20 mx-auto px-4 py-12 sm:px-6 lg:px-8 ${checkout ? 'max-w-5xl' : 'max-w-4xl'}`}
+      className={`relative z-20 mx-auto px-4 py-12 sm:px-6 lg:px-8 ${subRoute ? 'max-w-5xl' : 'max-w-4xl'}`}
     >
-      {!checkout && (
+      {!subRoute && (
         <div className="mb-8">
           <p className="font-mono text-xs font-medium text-slate-800 dark:text-[#D5D1E4]">
             CyRA CTF 1.0 · {labels(config).month}

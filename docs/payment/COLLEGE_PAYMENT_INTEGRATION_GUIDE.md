@@ -2,7 +2,22 @@
 
 ## Current boundary
 
-/checkout is the in-memory final step of registration. The Pay Now handler calls beginCollegePayment() in apps/registration/src/services/collegePayment.ts. It takes no payment inputs, returns a message and performs no I/O. There is no order creation, provider SDK, callback handler or synthetic settlement. The proposed browser return path /register/payment/callback is deliberately unregistered. A visit there cannot confirm payment. Keep the current public closure until payment integration is separately approved.
+`/register/checkout` (redirected from legacy `/checkout`) is the in-memory final step of registration. All registration and payment public routes live under `/register/`.
+
+| Canonical URL | Method(s) | Layer |
+|---|---|---|
+| `https://cyra-ctf.vercel.app/register` | `GET` | Frontend SPA |
+| `https://cyra-ctf.vercel.app/register/checkout` | `GET` | Frontend SPA (legacy `/checkout` redirects here) |
+| `https://cyra-ctf.vercel.app/register/payment/waiting` | `GET` | Frontend SPA |
+| `https://cyra-ctf.vercel.app/register/payment/return` | `GET` | Frontend SPA |
+| `https://cyra-ctf.vercel.app/register/payment/failed` | `GET` | Frontend SPA |
+| `https://cyra-ctf.vercel.app/register/payment/cancelled` | `GET` | Frontend SPA |
+| `https://cyra-ctf.vercel.app/register/success` | `GET` | Frontend SPA |
+| `https://cyra-ctf.vercel.app/register/payment/initiate` | `POST` | Backend API (returns `503` while pending) |
+| `https://cyra-ctf.vercel.app/register/payment/status` | `GET` | Backend API (`X-Pdf-Session` required, `no-store`) |
+| `https://cyra-ctf.vercel.app/register/payment/callback` | `GET`, `HEAD`, `POST` | Backend API (exact preserved callback URL; `POST` returns `503` while pending) |
+
+While bank integration is pending, clicking **Pay Now** calls `POST /register/payment/initiate`, receives `503 {"integration":"pending"}`, and displays `"Payment gateway integration is currently pending. Online payments will be available soon."` without creating unpaid completed orders or simulating payment success.
 
 ## Information required from the college
 
@@ -35,8 +50,8 @@ Obtain the test environment, identity and secret provisioning process, supported
 
 Use approved sandbox fixtures to test changed fees, closed windows, full capacity, duplicate clicks, repeated and delayed notifications, failed and cancelled attempts, wrong amount or currency, invalid signatures, lost returns and restart recovery. Verify a paid order cannot be charged twice. Check popup and full-redirect paths, lost files, no premature uploads, one-time credentials and queue idempotency. Review scripts/check_release.mjs and the current closed-release tests alongside any proposed new endpoint. Keep registration and outgoing mail separately controlled.
 
-## College review while registration is closed
+## College review while payment integration is pending
 
-The public URL https://cyra-ctf.vercel.app/checkout requires a completed, consented in-memory draft in that tab. Direct visits and reloads show a return link. The proposed https://cyra-ctf.vercel.app/register/payment/callback is inactive. No provider should register it yet.
+The public URL `https://cyra-ctf.vercel.app/register/checkout` (with legacy `/checkout` redirecting here) requires a completed, consented in-memory draft in that tab. Direct visits and reloads show a safe return link. `https://cyra-ctf.vercel.app/register/payment/callback` remains the exact preserved bank callback URL (`GET`/`HEAD` reachability `200`, `POST` closed `503` until bank specifications are configured).
 
 For a supervised demonstration, use the existing scripts/check_pdf_selection.py browser fixture on an isolated development machine with Chromium, its matching driver, Python Selenium and the project dependencies. Run python3 -B scripts/check_pdf_selection.py from the root. The fixture creates synthetic PDFs, intercepts event and availability reads, and uses the actual wizard. Show a screen recording of the synthetic flow or pause the local test at the checkout assertion for a walkthrough. Do not deploy fixture code or send a production session. The three-person variant intentionally tests a changed fee. Use the four-person case for the ₹800 review. Pay Now only displays the pending notice.

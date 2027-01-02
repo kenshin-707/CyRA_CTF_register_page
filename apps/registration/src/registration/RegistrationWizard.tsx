@@ -4,7 +4,7 @@ import { TeamPdfCard } from './TeamPdfCard';
 import {pdfMode} from './pdfMode';
 import {PdfCheckout,ResumePdf,hasPdfSession} from './PdfCheckout';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useMatch, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { CheckoutUnavailable } from '../pages/CheckoutPage';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
@@ -92,7 +92,14 @@ const INPUT_CLASS =
   'mt-1.5 w-full rounded-xl border border-white/65 bg-white/70 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 backdrop-blur-md transition-colors duration-150 focus:border-[#C80858] focus:bg-white/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C80858]/25 dark:border-white/15 dark:bg-[#0B0A12]/65 dark:text-[#F5F1FF] dark:placeholder:text-[#8E8A9E] dark:focus:border-[#E11D6D] dark:focus:bg-[#0B0A12]/85 dark:focus-visible:ring-[#E11D6D]/30';
 
 export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
-  const checkout = !!useMatch('/checkout');
+  const location = useLocation();
+  const normalizedPath = location.pathname.replace(/\/$/, '').toLowerCase();
+  const checkout = normalizedPath === '/register/checkout';
+  const paymentOrSuccessRoute =
+    normalizedPath === '/register/payment/waiting' ||
+    normalizedPath === '/register/payment/failed' ||
+    normalizedPath === '/register/payment/cancelled' ||
+    normalizedPath === '/register/success';
   const navigate = useNavigate();
   const shouldReduceMotion = useReducedMotion();
 
@@ -271,6 +278,20 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [emailSignature, participants.length, resuming,retryChecks]);
 
+  const prevPathRef = useRef(location.pathname);
+  useEffect(() => {
+    const prev = prevPathRef.current;
+    prevPathRef.current = location.pathname;
+    if (
+      pdfMode &&
+      prev === '/register/checkout' &&
+      location.pathname === '/register' &&
+      step === 4
+    ) {
+      setStep(3);
+    }
+  }, [location.pathname, step]);
+
   const navigateStep = (next: 1 | 2 | 3 | 4 | 5) => {
     setStepDirection(next >= step ? 1 : -1);
     setStep(next);
@@ -411,14 +432,17 @@ export function RegistrationWizard({ config, stats }: RegistrationWizardProps) {
         }
       }
 
+      if (pdfMode) {
+        navigate('/register/checkout');
+      }
       navigateStep(4);
-      if (pdfMode) navigate('/checkout');
       return;
     }
 
   };
 
 
+  if (paymentOrSuccessRoute && (step !== 4 || resuming)) return <PdfCheckout />;
   if (checkout && (step !== 4 || resuming)) return <CheckoutUnavailable />;
   if (pdfMode && step === 4) {
     const available = !isClosed && config.closure_reason === 'open' && !stats?.capacity_reached &&

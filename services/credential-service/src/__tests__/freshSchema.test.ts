@@ -65,6 +65,32 @@ it('isolates the gateway and legacy writes while allowing paid PDF status', asyn
     order.paid_at = 'confirmed';
     expect((await (await post('pdf/status')).json()).status).toBe('paid');
     expect(db.rpc).not.toHaveBeenCalled();
+
+    // Canonical /register/payment/* endpoints
+    const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
+    const initClosed = await fetch(base + '/register/payment/initiate', {
+      method: 'POST',
+      headers: { origin: env.CORS_ORIGIN, 'X-Pdf-Session': 'a'.repeat(64), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ paid: true }),
+    });
+    expect(initClosed.status).toBe(503);
+    expect((await initClosed.json()).integration).toBe('pending');
+    const canonicalStatus = await fetch(base + '/register/payment/status', {
+      method: 'GET',
+      headers: { origin: env.CORS_ORIGIN, 'X-Pdf-Session': 'a'.repeat(64) },
+    });
+    expect(canonicalStatus.status).toBe(200);
+    expect((await canonicalStatus.json()).status).toBe('paid');
+    const crossOriginStatus = await fetch(base + '/register/payment/status', {
+      method: 'GET',
+      headers: { origin: 'https://other.invalid', 'X-Pdf-Session': 'a'.repeat(64) },
+    });
+    expect(crossOriginStatus.status).toBe(403);
+    const cbGet = await fetch(base + '/register/payment/callback');
+    expect(cbGet.status).toBe(200);
+    expect((await cbGet.json()).integration).toBe('pending');
+    const cbPost = await fetch(base + '/register/payment/callback', { method: 'POST', body: '{}' });
+    expect(cbPost.status).toBe(503);
   } finally {
     server.close();
     resetEnvCache();

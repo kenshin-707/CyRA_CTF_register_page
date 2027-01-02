@@ -3,7 +3,7 @@ import { collegeCallback } from './payment/collegeGateway.js';
 import { authRouter, AuthFailure } from './security/auth.js';
 import { freshSchema } from './config/schema.js';
 import { pdfDriveFromEnv } from './pdf/storage.js';
-import { createPdfRouter } from './pdf/routes.js';
+import { createCanonicalPaymentRouter, createPdfRouter } from './pdf/routes.js';
 import cors from 'cors';
 import 'dotenv/config';
 import express, { type NextFunction, type Request, type Response } from 'express';
@@ -35,6 +35,7 @@ export function createApp() {
       allowedHeaders: ['Content-Type', 'X-Pdf-Session'],
     }),
   );
+  const pdfStore = pdfDriveFromEnv(process.env);
   app.all('/register/payment/callback', collegeCallback);
   app.use(express.json({ limit: '1mb' }));
 
@@ -44,6 +45,11 @@ export function createApp() {
     standardHeaders: true,
     legacyHeaders: false,
   });
+  app.use(
+    '/register/payment',
+    standardLimiter,
+    createCanonicalPaymentRouter(pdfStore, []),
+  );
 
   const exportLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -103,7 +109,7 @@ export function createApp() {
     );
     app.use('/api/auth', authLimit(90), authRouter);
     app.use('/api/admin/teams/export', exportLimiter);
-    app.use('/api/pdf', standardLimiter, createPdfRouter(pdfDriveFromEnv(process.env), []));
+    app.use('/api/pdf', standardLimiter, createPdfRouter(pdfStore, []));
   }
   // Independent budgets keep page refreshes separate from availability and paid recovery.
   const publicLimit = (max: number) =>

@@ -74,21 +74,28 @@ export async function postPdfAction(
   { token, payment, file, signal }: Pick<Options, 'token' | 'payment' | 'file' | 'signal'>,
 ): Promise<Result> {
   const headers = new Headers({ 'X-Pdf-Session': token });
-  let body: FormData | string;
+  const endpoint =
+    action === 'pay'
+      ? '/register/payment/initiate'
+      : action === 'status'
+        ? '/register/payment/status'
+        : '/api/pdf/' + action;
+  const method = action === 'status' ? 'GET' : 'POST';
+  let body: FormData | string | undefined;
   if (action === 'upload') {
     if (!file) throw Error('The original PDF is unavailable.');
     body = new FormData();
     body.append('pdf', file, 'team.pdf');
-  } else {
+  } else if (method === 'POST') {
     headers.set('Content-Type', 'application/json');
     body = JSON.stringify(action === 'pay' ? payment : {});
   }
-  const response = await fetch('/api/pdf/' + action, {
-    method: 'POST',
+  const response = await fetch(endpoint, {
+    method,
     cache: 'no-store',
     redirect: 'error',
     headers,
-    body,
+    ...(body !== undefined ? { body } : {}),
     signal: AbortSignal.any([signal, AbortSignal.timeout(action === 'upload' ? 165000 : 85000)]),
   });
   if ((action === 'pay' || action === 'retry' || action === 'cancel') && (response.status === 404 || response.status === 503)) {

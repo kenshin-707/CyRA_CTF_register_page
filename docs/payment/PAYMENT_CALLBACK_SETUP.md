@@ -1,15 +1,38 @@
-# College callback availability
+# Canonical Registration & Payment Routing
 
-Give the college https://cyra-ctf.vercel.app/register/payment/callback for **reachability checks only**. Do not send financial or personal data. The bank integration is pending.
+All public registration and payment endpoints are organized under `/register/`.
 
-- GET returns HTTP 200 with `{"reachable":true,"integration":"pending"}`. HEAD omits the body. Neither proves that a transaction exists.
-- POST returns HTTP 503 with `{"integration":"pending"}`, including for malformed JSON or a claimed success. The adapter counts and discards bytes. The temporary 64 KiB limit returns 413 above the limit. Hosting infrastructure may reject requests earlier. Other methods return 405 when they reach the adapter.
-- Responses use no-store. No participant or administrator session is needed. Never include confidential information in a URL. Infrastructure may log request URLs. The application does not log or persist callback content.
+## Frontend Routes (SPA)
 
-The first rewrite in vercel.json sends the public path to the existing api/index.ts function. It normalizes the route to the Express listener in services/credential-service/src/index.ts before JSON parsing or auth. The pending handler lives in services/credential-service/src/payment/collegeGateway.ts. Development uses the matching Vite proxy. No new environment variables, migrations or jobs are needed.
+| Route | Purpose | Direct navigation guard |
+|---|---|---|
+| `GET /register` | Team registration wizard & PDF selection | Controlled by admin toggle, deadlines, and 2,000-participant capacity |
+| `GET /register/checkout` | Final registration preview, ₹200/participant summary, consent, and `Pay Now` | Requires an active in-memory reviewed draft |
+| `GET /checkout` | Backward-compatibility redirect (`replace`) to `/register/checkout` | Redirects only |
+| `GET /register/payment/waiting` | Waiting for Payment Confirmation UI (separate-tab bank handoff + backoff polling) | Requires an active payment session; never confirms payment |
+| `GET /register/payment/return` | Browser return landing page after visiting the external bank portal | Never accepts success query params; instructs user to return to original tab |
+| `GET /register/payment/failed` | Failed payment state with retry/cancel controls | Requires a failed session state |
+| `GET /register/payment/cancelled` | Cancelled payment notice with Start Fresh link | Clears temporary session data |
+| `GET /register/success` | One-time team + individual credentials display & TXT download | Requires backend-verified completion; never exposes credentials via URL |
 
-Use an empty GET to inspect status, content type and cache headers. In an approved test window, POST an empty body and confirm 503. Never use actual bank data. Run scripts/check_release.mjs after the frontend and backend builds with the offline guard. Repeat the callback checks after every routing change.
+## Backend API Endpoints (Vercel rewrites precede SPA fallback)
 
-The synthetic [checkout preview](https://cyra-ctf.vercel.app/checkout/preview) has no order, file or payment capability. Normal /checkout still requires an in-memory reviewed draft. Leave registration, payments, and email dispatch closed. See [bank requirements](BANK_INTEGRATION_REQUIREMENTS.md).
+| Endpoint | HTTP Method(s) | Purpose | Current state |
+|---|---|---|---|
+| `https://cyra-ctf.vercel.app/register/payment/initiate` | `POST` | Validates draft, creates pending order, returns opaque payment ref & bank redirect URL | Returns `503 {"integration":"pending"}` until bank integration is configured |
+| `https://cyra-ctf.vercel.app/register/payment/status` | `GET` | Reconciles and returns order status via `X-Pdf-Session` header (never returns credentials) | Active read-only status endpoint (`no-store`) |
+| `https://cyra-ctf.vercel.app/register/payment/callback` | `GET`, `HEAD`, `POST` | Reachability check (`GET`/`HEAD` -> `200`) and bank webhook verification (`POST`) | Closed adapter: `GET`/`HEAD` return `200 {"reachable":true,"integration":"pending"}`; `POST` discards up to 64 KiB and returns `503 {"integration":"pending"}` |
 
-If this release fails, use the prior verified closed deployment through Vercel rollback with owner approval. Notify the college that callback availability is suspended. Recheck closure and email suppression. Preserve keys, database history and storage inventory.
+## Security & Headers
+
+- All three backend endpoints are rewritten to `api/index.ts` in `vercel.json` **before** the SPA fallback, carry `Cache-Control: no-store`, and match the local Vite proxy in `apps/registration/vite.config.ts`.
+- Never place participant data, credentials, recovery tokens, or `X-Pdf-Session` in URL query parameters.
+- Callback payloads are discarded without logging or database writes while `PAYMENT_VERIFICATION_MODE=disabled`.
+- Direct navigation or page refresh cannot confirm payment, complete registration, or display credentials.
+- Unrelated `/api/*` and `/k3nsh1n/*` admin routes remain unchanged.
+
+## Verification
+
+- Run `npm --prefix services/credential-service test && npm --prefix services/credential-service run build`.
+- Run `npm --prefix apps/registration test && VITE_CYRA_SCHEMA_MODE=fresh npm --prefix apps/registration run build && npm --prefix apps/registration run lint`.
+- Use an empty `GET` to `/register/payment/callback` to confirm `200 {"reachable":true,"integration":"pending"}` and an empty `POST` to confirm `503` (never send live bank or personal data while integration is pending).

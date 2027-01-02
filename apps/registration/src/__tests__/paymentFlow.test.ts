@@ -95,7 +95,12 @@ describe('payment & automatic post-payment flow', () => {
     await vi.runAllTimersAsync();
     await run;
 
-    expect(actions).toEqual(['/api/pdf/pay', '/api/pdf/status', '/api/pdf/upload', '/api/pdf/finish']);
+    expect(actions).toEqual([
+      '/register/payment/initiate',
+      '/register/payment/status',
+      '/api/pdf/upload',
+      '/api/pdf/finish',
+    ]);
     expect(redirects).toEqual(['https://payments.example.edu/checkout?order_ref=PAY-0123456789ABCDEF01234567']);
     expect(stages).toEqual([
       'waiting',
